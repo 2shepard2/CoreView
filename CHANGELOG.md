@@ -1,5 +1,48 @@
 # Changelog
 
+## 2.15.0 (2026-11-29)
+
+- New **Daybreak** widget: a quiet flat landscape (desert, tide pools, pines,
+  mesa, dunes, salt marsh, glacier or canyon) that keeps the time of day. The
+  sun rises from behind the hills at the real sunrise at home and sets at the
+  real sunset; then the moon, in its real phase, takes the same arc. The sky
+  warms through dusk and dawn and the stars come out. It shows the temperature,
+  today's high and low, and the sunrise and sunset times.
+
+- **Drive times from Home Assistant**: a place can now be a travel-time sensor
+  (`sensor.*`, e.g. the built-in Waze Travel Time integration). No key needed;
+  after a few hours it learns the no-traffic time for comparison. When a TomTom
+  key runs out of credits, the widget now says so plainly.
+
+- **Terrarium: a grow light for the UPS and a seed vault for backups.** The
+  light along the top of the glass shows the load the UPS carries; it turns
+  amber on battery with the minutes left and red when the battery runs low.
+  A stone vault beside the vials holds the backup server's jars (its datastore
+  and any store that lives in it) and says when the last backup was saved;
+  it turns amber when a backup is overdue and red when one failed. Both are
+  optional (`LAB_UPS_*`, `LAB_BACKUP_*`).
+
+- New **Music player** widget: plays your own music library (Navidrome) out of
+  the screen's speaker. Play, pause, skip and volume, new albums and playlists
+  to tap, and a search box. A second tab, **Ask for a song**, looks a song up
+  in Soulbeet; one tap on "Get it" and it downloads and appears in the library
+  by itself, with a "Your song is ready" message on the screen. Every request
+  is listed under Settings. Audio and covers come through Studio, so screens
+  never hold the music password. Set up under Settings (Navidrome, Soulbeet)
+  or `NAVIDROME_URL`/`NAVIDROME_USERNAME`/`SOULBEET_URL`.
+
+- Typing on a photo frame no longer closes its on-screen keyboard (the view
+  stopped rearranging itself when the keyboard shrinks the page).
+
+- 16x16 WLED panel: the "dogs need out" nudge shows for 10 minutes, then rests
+  and comes back every hour until someone records an outing
+  (`dogs.showMinutes`, `dogs.repeatMinutes`).
+
+- View settings: the tap and idle links are now under "While this view is on
+  screen", with plainer labels.
+
+- README: many more screenshots, all on the made-up Parker family.
+
 ## 2.14.0 (2026-11-08)
 
 - New **Countdown** widget: the days to something the family is waiting for

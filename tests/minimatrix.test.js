@@ -60,6 +60,25 @@ test("decide: dogs need out once the last outing is older than the reminder, day
   assert.equal(M.decide(t, states, rt(), at(22, 30)).scene, null); // outside 07:00-22:00
 });
 
+test("decide: the dogs nudge shows 10 minutes, rests, and comes back hourly until an outing is recorded", () => {
+  const t = T(); // defaults: showMinutes 10, repeatMinutes 60
+  const states = { "input_datetime.dogs_last_out": S("x", { attributes: { timestamp: at(10) / 1000 } }),
+    "input_number.dogs_out_minutes": S("90.0") }; // due at 11:30
+  const sceneAt = (h, m) => M.decide(t, states, rt(), at(h, m)).scene;
+  assert.deepEqual(sceneAt(11, 30), { kind: "dogs" });
+  assert.deepEqual(sceneAt(11, 39), { kind: "dogs" });
+  assert.equal(sceneAt(11, 40), null);   // faded out after 10 minutes
+  assert.equal(sceneAt(12, 15), null);
+  assert.deepEqual(sceneAt(12, 30), { kind: "dogs" }); // an hour later, a fresh 10-minute nudge
+  assert.equal(sceneAt(12, 41), null);
+  t.dogs.repeatMinutes = 0; // once only
+  assert.equal(sceneAt(12, 30), null);
+  t.dogs.repeatMinutes = 5; t.dogs.showMinutes = 10; // repeat shorter than show = stays on (old behaviour)
+  assert.deepEqual(sceneAt(13, 0), { kind: "dogs" });
+  assert.equal(M.cleanTarget({ dogs: { showMinutes: "junk", repeatMinutes: -3 } }).dogs.showMinutes, 10);
+  assert.equal(M.cleanTarget({ dogs: { repeatMinutes: -3 } }).dogs.repeatMinutes, 0);
+});
+
 test("laundry: the 10-07 wash is done 12 minutes after the shaking stops; a bump clears it", () => {
   const cfg = T().laundry;
   // Real Z2M history 2026-10-07 (on/off minutes after 13:29): one 43 min run, then 50 s pulses every 5 min.

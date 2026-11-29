@@ -17,31 +17,37 @@ It also drives LED matrix signs: a 96x32 ESPHome panel (clock, alerts, sports
 scoreboards with team logos) and a 16x16 WLED panel (little home "scenes" like
 "the back door is open" or "the dryer is done").
 
-This is version 2.6. It replaces CoreView V1 (see [Coming from V1](#coming-from-v1)).
+This is version 2.15. It replaces CoreView V1 (see [Coming from V1](#coming-from-v1)).
 
-![A household view on a wall tablet](docs/screenshots/household-board.png)
+## Screenshots
 
-| The editor | Grandma's whiteboard |
+Real views from a real house, shown here on a made-up family (the Parkers),
+with fake calendars, chores and photos. Every one of these is built in the
+editor from the widgets below; nothing is a custom page.
+
+| A family board in the dining room (portrait tablet) | Around the house |
 | --- | --- |
-| ![The view editor](docs/screenshots/editor.png) | ![A whiteboard calendar view](docs/screenshots/whiteboard.png) |
+| <img src="docs/screenshots/family-board-portrait.png" alt="Family board: sky and hourly temperatures, who's home, today's agenda, house status, kids' chores and camera events" width="420"> | <img src="docs/screenshots/echo-command-center.png" alt="A small kitchen display: thermostats, doors, who's home and the latest camera events"><br>A kitchen display: thermostats, doors, who's home, who came by<br><br><img src="docs/screenshots/echo-lights.png" alt="Light switches as big tiles, grouped by room"><br>One tap away: the lights, room by room<br><br><img src="docs/screenshots/kids-room-music.png" alt="A kid's room tablet with agenda, chores, lights and a music player"><br>A kid's room: agenda, chores, lamps and their own music |
 
-| The 96x32 Matrix scoreboard | The 16x16 WLED panel scenes |
+| Garage TV: traffic, drive times, radar, gas prices | The house as an aquarium |
 | --- | --- |
-| ![Scoreboard on the LED Matrix](docs/screenshots/matrix-scoreboard.png) | ![Home scenes on a 16x16 WLED panel](docs/screenshots/bedroom-scenes.png) |
+| ![Garage TV with a traffic map, drive times, weather radar and gas prices](docs/screenshots/garage-tv.png) | ![People are fish, doors are clams, the water follows the inside temperature](docs/screenshots/aquarium.png) |
 
----
+| The homelab as a terrarium | A countdown to something big |
+| --- | --- |
+| ![Proxmox hosts as plants, storage as vials, backups in a seed vault](docs/screenshots/terrarium.png) | ![A neon sunset countdown: 187 days to go](docs/screenshots/countdown.png) |
 
-## Development transparency
+| Grandma's touch-frame calendar | A gallery wall for the hallway |
+| --- | --- |
+| ![A big-print whiteboard calendar with a photo and a drawing board](docs/screenshots/grandma-calendar.png) | ![Three taped polaroids, the clock and the weather](docs/screenshots/gallery-wall.png) |
 
-CoreView was built with AI assistance. The architecture, code, documentation
-and tests came out of a collaboration between a human operator and AI coding
-assistants, used as development tools rather than an autonomous system. The
-maintainer directed the design, chose what to build, tested it on real devices
-in a real house, and reviewed the security boundaries. AI tools wrote most of
-the code and helped explore options.
+| The editor | The 96x32 Matrix scoreboard | The 16x16 WLED panel scenes |
+| --- | --- | --- |
+| ![The view editor](docs/screenshots/editor.png) | ![Scoreboard on the LED Matrix](docs/screenshots/matrix-scoreboard.png) | ![Home scenes on a 16x16 WLED panel](docs/screenshots/bedroom-scenes.png) |
 
-It's shared as an honest example of what that workflow can produce: a
-hobby project that a family uses every day.
+More in [`docs/screenshots/`](docs/screenshots/): photo frames, a welcome
+screen, Grandma's photo frame and drawing board, traffic and radar, The
+Station, Daybreak and more.
 
 ---
 
@@ -84,10 +90,12 @@ hobby project that a family uses every day.
 | Aquarium | the house as a fish tank: people are fish (out = a boat), doors are clams, the inside temperature tints the water, a leak clouds it red |
 | Countdown | days to something the family is waiting for (a trip, a birthday, a game launch) in a neon sunset scene or plain text, then "It's here!" on the day |
 | Map | a dark street map around home with the weather radar loop (US, no key) or live traffic (TomTom key) |
-| Drive times | minutes from home with live traffic to work, school, the store (TomTom key) |
+| Drive times | minutes from home with live traffic to work, school, the store (Home Assistant travel-time sensors, or a TomTom key) |
 | Gas prices | regular and premium at nearby stations from HA sensors (GasBuddy), cheapest highlighted |
 | Ambient | a slow full-screen animation for idle screens: northern lights, lava lamp, drifting stars |
 | Now showing | a movie-theatre poster for what was just added to Jellyfin, switching to what's playing (optional, needs a Jellyfin API key) |
+| Music player | your own music library (Navidrome) played on the screen, with search, playlists and "Ask for a song" requests that download by themselves (Soulbeet, optional) |
+| Daybreak | a quiet landscape that keeps the time of day: the sun and moon rise and set at the real times at home, with the weather and today's high and low |
 
 **Camera pop-up**: when Frigate sees a person on cameras you pick (optionally
 only in certain zones and hours), chosen screens pop up that camera's live view
@@ -205,6 +213,9 @@ URL blank to turn that feature off or to set it in the browser.
 | `MQTT_TOPIC_ROOT`, `MQTT_CLIENT_ID` | `home/signage`, `coreview-studio` | topic prefix and client ID (change only if they clash) |
 | `PROMETHEUS_URL`, `LAB_STORAGE_METRIC`, `LAB_HOST_PATTERN` | | the Terrarium widget (see below) |
 | `JELLYFIN_URL` | `secrets/jellyfin_api_key` | the Now showing widget (Jellyfin, e.g. `http://jellyfin:8096`) |
+| `NAVIDROME_URL`, `NAVIDROME_USERNAME` | `secrets/navidrome_password` | the Music player widget: your library (Navidrome or another Subsonic server), played on the screen as this user |
+| `SOULBEET_URL` | | optional song requests on the Music player (Soulbeet signs in as the Navidrome user; every request is listed under Settings) |
+| `MUSIC_SEARCH`, `MUSIC_SEARCH_COUNTRY` | `itunes`, `US` | where requests look songs up: Apple's public catalogue (popular matches first; only the search words leave the house) or `soulbeet` (MusicBrainz) |
 
 ### 4. Start it
 
@@ -316,8 +327,15 @@ save it on the Settings page with the address `https://api.tomtom.com`. The
 Test button says which of the three APIs the key may use. The key stays on the
 server. Drive times start from Home Assistant's home location (`zone.home`); a
 place can be a zone (`zone.office`), a `lat,lon` pair, or an address. They
-refresh every 10 minutes from 5 AM to 10 PM and hourly overnight, well inside
-TomTom's free daily allowance.
+refresh every 10 minutes from 5 AM to 10 PM and hourly overnight. TomTom bills
+routing in credits; when a key runs out, routes fail with "out of credits".
+
+**No key needed:** a Drive times place can also be a Home Assistant
+travel-time sensor, such as one from the built-in **Waze Travel Time** integration
+(one entry per place, origin `zone.home`): put `sensor.waze_...` in the place's
+"Where" field. Studio reads its minutes and `distance` live. Sensors have no
+"no traffic" time, so Studio learns the fastest time it sees for each place
+over a week and shows "+N traffic" once it has 6 hours of readings.
 
 ### Photos (Immich)
 
@@ -381,10 +399,39 @@ FreeBSD inactive pages count as available; memory beads are informational.
 Absent series, invalid numbers and zero-size swap show unknown values.
 Firewall query failures do not interrupt host/service data.
 
+**Grow light (UPS, optional).** Set `LAB_UPS_METRIC` to the prefix of your
+UPS metrics (for example from a NUT textfile script):
+`<prefix>_{up,load_percent,battery_charge_percent,battery_runtime_seconds,on_battery,low_battery,forced_shutdown,input_voltage}`.
+A light bar along the top of the glass: each lit cell is 10% of the load the
+UPS carries. Warm white on house power; amber and pulsing on battery with the
+minutes left; red when the battery is low or a forced shutdown is coming; dark
+and dashed when the UPS doesn't answer. Tap it for load, charge, runtime and
+voltage. `LAB_UPS_LABEL` (default "UPS") and `LAB_UPS_NOTE` (a line for the sheet).
+
+**Seed vault (backup server, optional).** A stone vault beside the vials. Set
+`LAB_BACKUP_METRIC` to the prefix of a textfile `<prefix>.prom` written on the
+backup server (a Proxmox Backup Server script, say):
+`<prefix>_up`, `_datastore_{size,used}_bytes`, `_snapshots`, `_verify_failed`,
+`_guest_last_backup_timestamp_seconds{type="ct|vm",id}`,
+`_last_task_{timestamp_seconds,ok}{type}` and `_task_failures_24h{type}`.
+`LAB_BACKUP_SELECTOR` is the selector of its node_exporter (e.g.
+`instance="10.0.0.5"`); it decides "reachable" and the textfile's age.
+`LAB_BACKUP_STORES` lists extra stores (by `LAB_STORAGE_METRIC` name) that
+live in the vault: they leave the rack and become jars beside the "seeds" jar
+(the datastore). Calm: a soft glow and "saved 6h ago". Amber: a guest that
+still exists has no backup newer than `LAB_BACKUP_STALE_DAYS` (default 8), a
+job failed today, or a jar is 85% full. Red: a verify or the last backup
+failed, or a jar is full; only the jar with the trouble changes colour. Grey
+with "?" jars: the server, its textfile (older than 15 minutes) or the lab
+feed doesn't answer. Tap it for jars, jobs and overdue guests. Retired guests'
+old backups and guests never backed up are not counted.
+
 For a local preview without Prometheus, run
 `FIREWALL_STATE=healthy node scripts/dev-mock.js`, then add a Terrarium widget
 in Studio at `http://127.0.0.1:3297`. Other fixtures are `warm`, `hot`,
-`disk-full`, `offline` and `no-temp`. These select a fully local lab fixture;
+`disk-full`, `offline` and `no-temp`; `TERRARIUM_SCENE` adds the light and
+vault states (`calm`, `on-battery`, `battery-low`, `ups-missing`,
+`vault-stale`, `vault-failed`, `vault-full`, `vault-gone`, `plain`). These select a fully local lab fixture;
 omit `FIREWALL_STATE` to retain the usual real-Prometheus behavior.
 
 ---

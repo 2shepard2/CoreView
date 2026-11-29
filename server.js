@@ -17,6 +17,7 @@ const { cleanView, blankView, viewNeeds, viewLinks, viewLinkDetails, unsupported
 const { createBoards } = require("./lib/boards");
 const { createLab } = require("./lib/lab");
 const { createJellyfin } = require("./lib/jellyfin");
+const { createMusic } = require("./lib/music");
 const { createImmich } = require("./lib/immich");
 const { createHass } = require("./lib/hass");
 const { createOverlayWatcher, cleanOverlay, DEFAULT_OVERLAY } = require("./lib/overlay");
@@ -36,7 +37,7 @@ const STARTED = Date.now();
 const PUBLIC = path.join(__dirname, "public");
 // The display page's code, hashed: a screen that sees a new value after
 // reconnecting (a deploy) reloads itself.
-const DISPLAY_FILES = ["display.html", "display.js", "display.css", "render.js", "render-household.js", "render-whiteboard.js", "render-lab.js", "render-aquarium.js", "render-station.js", "render-media.js", "render-seasons.js", "render-maps.js", "render-ambient.js", "render-countdown.js", "render.css"];
+const DISPLAY_FILES = ["display.html", "display.js", "display.css", "render.js", "render-household.js", "render-whiteboard.js", "render-lab.js", "render-aquarium.js", "render-daybreak.js", "render-station.js", "render-media.js", "render-seasons.js", "render-maps.js", "render-ambient.js", "render-countdown.js", "render-music.js", "render.css"];
 const CODE_VERSION = (() => {
   const h = crypto.createHash("sha256");
   for (const f of DISPLAY_FILES) { try { h.update(fs.readFileSync(path.join(PUBLIC, f))); } catch (_e) { /* missing in tests */ } }
@@ -193,12 +194,29 @@ function createApp(env = process.env, deps = {}) {
   const labFor = (url) => createLab({ url, log, storageMetric: env.LAB_STORAGE_METRIC || undefined, hostPattern: env.LAB_HOST_PATTERN || "",
     poolNote: env.LAB_POOL_NOTE || "",
     firewall: { selector: env.LAB_FIREWALL_SELECTOR || "", label: env.LAB_FIREWALL_LABEL || "", name: env.LAB_FIREWALL_NAME || "",
-      note: env.LAB_FIREWALL_NOTE || "", alertPrefix: env.LAB_FIREWALL_ALERT_PREFIX || "" } });
+      note: env.LAB_FIREWALL_NOTE || "", alertPrefix: env.LAB_FIREWALL_ALERT_PREFIX || "" },
+    ups: { metric: env.LAB_UPS_METRIC || "", label: env.LAB_UPS_LABEL || "", note: env.LAB_UPS_NOTE || "" },
+    backup: { metric: env.LAB_BACKUP_METRIC || "", selector: env.LAB_BACKUP_SELECTOR || "", label: env.LAB_BACKUP_LABEL || "",
+      note: env.LAB_BACKUP_NOTE || "", stores: env.LAB_BACKUP_STORES || "", staleDays: env.LAB_BACKUP_STALE_DAYS || "" } });
   const jellyfinFor = (url, readKey) => createJellyfin({ url, readKey, log });
   const makeLab = () => (conn.get("prometheus").url ? labFor(conn.get("prometheus").url) : null);
   const makeJellyfin = () => { const url = conn.get("jellyfin").url; return url ? jellyfinFor(url, keyFor("jellyfin", url)) : null; };
   let lab = deps.lab || makeLab();
   let jellyfin = deps.jellyfin || makeJellyfin();
+  // Music: Navidrome is the library. Soulbeet (requests) signs in with the
+  // Navidrome password, so it only gets it when both are set on the server or
+  // it lives on the same machine as Navidrome.
+  const soulbeetFor = (n, s) => {
+    if (!s.url || !n.url) return "";
+    if (n.source === "server" && s.source === "server") return s.url;
+    try { return new URL(s.url).hostname === new URL(n.url).hostname ? s.url : ""; } catch (_e) { return ""; }
+  };
+  const makeMusic = () => {
+    const n = conn.get("navidrome");
+    return n.url ? createMusic({ navidromeUrl: n.url, soulbeetUrl: soulbeetFor(n, conn.get("soulbeet")), username: n.username, readPassword: keyFor("navidrome", n.url), dataDir, log,
+      songSearch: env.MUSIC_SEARCH || "itunes", country: env.MUSIC_SEARCH_COUNTRY || "US" }) : null;
+  };
+  let music = deps.music || makeMusic();
   // TomTom: the server key, or one saved in Studio for TomTom's own address.
   const tomtomKey = () => { const c = conn.get("tomtom"); return c.source === "server" || c.url === "https://api.tomtom.com" ? c.secret : ""; };
   const tiles = deps.tiles || createTiles({ tomtomKey, log });
@@ -565,6 +583,7 @@ function createApp(env = process.env, deps = {}) {
       user, version: VERSION, codeVersion: CODE_VERSION, startedAt: STARTED, serverTime: Date.now(),
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       connections: CONN_IDS.map((id) => ({ ...conn.describe(id), connected: liveStatus(id) })),
+      music: Boolean(music && music.configured()),
       signs: [
         ...matrix.list().map((t) => ({ name: t.name || t.id, kind: "Matrix (MQTT)", online: t.online, lastSeen: t.lastSeen, firmware: (t.status && t.status.firmware) || null })),
         ...minimatrix.list().map((t) => ({ name: t.name || t.id, kind: "WLED panel (16x16)", online: null, lastSeen: null, firmware: null,
@@ -632,6 +651,24 @@ function createApp(env = process.env, deps = {}) {
           const r = await j.refresh();
           return r.ok ? res(true, `${r.recent.length} recently added, ${r.playing.length} playing`) : res(false, r.error);
         }
+        case "navidrome": {
+          if (!cfg.url) return need("address");
+          if (!cfg.username) return need("user name");
+          if (!cfg.secret) return need("password");
+          const m = isDraft ? createMusic({ navidromeUrl: cfg.url, username: cfg.username, readPassword: () => cfg.secret }) : music;
+          if (!m) return need("address");
+          await m.ping();
+          return res(true, `Signed in as ${cfg.username}`);
+        }
+        case "soulbeet": {
+          if (!cfg.url) return need("address");
+          const n = conn.get("navidrome");
+          if (!n.url || !n.secret) return res(false, "Set up Navidrome first: Soulbeet signs in as that user");
+          const sbUrl = soulbeetFor(n, isDraft ? { ...cfg, source: "browser" } : cfg);
+          if (!sbUrl) return res(false, "Soulbeet must be on the same machine as Navidrome (or both set on the server)");
+          await createMusic({ navidromeUrl: n.url, soulbeetUrl: sbUrl, username: n.username, readPassword: () => n.secret }).login();
+          return res(true, `Signed in as ${n.username}; requests are on`);
+        }
         case "tomtom": {
           if (!cfg.secret) return need("API key");
           // Which of the three APIs this key may use.
@@ -685,6 +722,7 @@ function createApp(env = process.env, deps = {}) {
         syncHousehold();
         break;
       case "jellyfin": if (!deps.jellyfin) { jellyfin = makeJellyfin(); if (household.setSources) household.setSources({ jellyfin }); } break;
+      case "navidrome": case "soulbeet": if (!deps.music) { if (music) music.stop(); music = makeMusic(); if (music) music.start(); } break;
       case "prometheus": if (!deps.lab) { lab = makeLab(); if (household.setSources) household.setSources({ lab }); } break;
     }
     toAdmins("changed", { what: "settings" });
@@ -814,6 +852,34 @@ function createApp(env = process.env, deps = {}) {
     if (!t) return send(res, 404, { error: "No tile" });
     return send(res, 200, t.body, { "Content-Type": t.type, "Cache-Control": layer === "base" || layer === "labels" ? "private, max-age=86400" : "private, max-age=240" });
   }
+  // The Music player's calls from a screen. Requests only when one of the
+  // view's players allows them.
+  async function musicRoute(req, res, url, what, id, dev, mayRequest) {
+    if (!music || !music.configured()) return send(res, 503, { error: "Music isn't connected yet" });
+    const get = req.method === "GET", q = url.searchParams.get("q") || "";
+    if (get && what === "home") return send(res, 200, { ...(await music.home()), canRequest: mayRequest && music.canRequest() });
+    if (get && what === "search") return send(res, 200, await music.search(q));
+    if (get && what === "album" && id) return send(res, 200, await music.albumSongs(id));
+    if (get && what === "playlist" && id) return send(res, 200, await music.playlistSongs(id));
+    if (get && what === "cover" && id) {
+      const img = await music.cover(id).catch(() => null);
+      return img ? send(res, 200, img.body, { "Content-Type": img.type, "Cache-Control": "private, max-age=86400" }) : send(res, 404, { error: "No cover" });
+    }
+    if (get && what === "stream" && id) return music.stream(id, req, res);
+    if (get && what === "art") {
+      const img = await music.art(url.searchParams.get("u")).catch(() => null);
+      return img ? send(res, 200, img.body, { "Content-Type": img.type, "Cache-Control": "private, max-age=86400" }) : send(res, 404, { error: "No picture" });
+    }
+    if (what === "find" || what === "request") {
+      if (!mayRequest || !music.canRequest()) return send(res, 403, { error: "Song requests are off on this screen" });
+      if (get && what === "find") return send(res, 200, await music.find(q));
+      if (req.method === "POST" && what === "request") {
+        const s = dev.screenId && store.data.screens[dev.screenId];
+        return send(res, 200, { request: await music.request((await body(req, 8192)).key, { screen: s ? s.name : dev.id }) });
+      }
+    }
+    return send(res, 405, { error: "Not allowed" });
+  }
   async function jellyfinImage(res, id, kind) {
     const img = await Promise.resolve(household.jellyfinImage ? household.jellyfinImage(id, kind) : null).catch(() => null);
     if (!img) return send(res, 404, { error: "Not found" });
@@ -827,7 +893,7 @@ function createApp(env = process.env, deps = {}) {
     try {
       if (req.method === "GET" && p === "/health") return send(res, 200, { ok: true });
       if (req.method === "GET" && (p === "/" || p === "/index.html")) return serveFile(res, path.join(PUBLIC, "display.html"), CSP);
-      if (req.method === "GET" && ["/display.js", "/display.css", "/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render.css"].includes(p)) {
+      if (req.method === "GET" && ["/display.js", "/display.css", "/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render.css"].includes(p)) {
         return serveFile(res, path.join(PUBLIC, p.slice(1)));
       }
       if (req.method === "GET" && FONT_FILES.includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
@@ -914,6 +980,10 @@ function createApp(env = process.env, deps = {}) {
       if (req.method === "GET" && (mm = /^\/api\/frigate\/([\w.-]{1,80})\/(snap|thumb|clip)$/.exec(p))) {
         return frigateMedia(req, res, mm[1], mm[2], new Set(Object.keys(needs.cameras)));
       }
+      if ((mm = /^\/api\/music\/(home|search|album|playlist|cover|art|stream|find|request)(?:\/([\w.-]{1,80}))?$/.exec(p))) {
+        if (!needs.music) return send(res, 403, { error: "Not on this screen" });
+        return await musicRoute(req, res, url, mm[1], mm[2], dev, needs.music === "request");
+      }
       if (req.method === "GET" && (mm = /^\/api\/jellyfin\/([0-9a-f]{32})\/(poster|backdrop)$/.exec(p))) {
         if (!needs.data.includes("jellyfin")) return send(res, 403, { error: "Not on this screen" });
         return jellyfinImage(res, mm[1], mm[2]);
@@ -979,7 +1049,7 @@ function createApp(env = process.env, deps = {}) {
     try {
       if (req.method === "GET" && p === "/health") return send(res, 200, { ok: true });
       if (req.method === "GET" && (p === "/" || p === "/index.html")) return serveFile(res, path.join(PUBLIC, "studio", "index.html"), CSP);
-      if (req.method === "GET" && ["/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render.css", "/scoreboard.js", "/minimatrix.js"].includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
+      if (req.method === "GET" && ["/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render.css", "/scoreboard.js", "/minimatrix.js"].includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
       if (req.method === "GET" && FONT_FILES.includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
       if (req.method === "GET" && p.startsWith("/studio/")) return serveFile(res, path.normalize(path.join(PUBLIC, p)));
 
@@ -1018,6 +1088,7 @@ function createApp(env = process.env, deps = {}) {
       let m;
       // Settings
       if (req.method === "GET" && p === "/api/settings") return send(res, 200, settingsInfo(user));
+      if (req.method === "GET" && p === "/api/music/requests") return send(res, 200, { requests: music ? music.requests(200) : [] });
       if (req.method === "POST" && (m = /^\/api\/settings\/test\/([a-zA-Z]{1,20})$/.exec(p))) {
         if (!conn.SERVICES[m[1]]) throw err(404, "Unknown connection");
         const b = await body(req, 16384);
@@ -1339,8 +1410,8 @@ function createApp(env = process.env, deps = {}) {
     displayHandler: display, adminHandler: admin,
     matrix,
     household,
-    start() { syncHass(); seasonTimer = setInterval(checkSeason, 60000); overlays.start(); matrix.start(); minimatrix.start(); household.start(); return this; },
-    stop() { clearInterval(seasonTimer); if (hass) hass.stop(); overlays.stop(); matrix.stop(); minimatrix.stop(); household.stop(); for (const s of displayStreams.values()) for (const r of s) r.end(); for (const r of adminStreams) r.end(); }
+    start() { syncHass(); seasonTimer = setInterval(checkSeason, 60000); overlays.start(); matrix.start(); minimatrix.start(); household.start(); if (music) music.start(); return this; },
+    stop() { clearInterval(seasonTimer); if (hass) hass.stop(); overlays.stop(); matrix.stop(); minimatrix.stop(); household.stop(); if (music) music.stop(); for (const s of displayStreams.values()) for (const r of s) r.end(); for (const r of adminStreams) r.end(); }
   };
 }
 

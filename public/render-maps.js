@@ -156,10 +156,16 @@
         if (x && typeof x.minutes === 'number') {
           anyLive = true;
           if (x.at > newest) newest = x.at;
-          var extra = Math.max(0, x.minutes - x.free), level = extra >= 10 ? 'heavy' : extra >= 4 ? 'slow' : 'clear';
+          // A travel-time sensor has no "no traffic" time until Studio has learned one.
+          var known = typeof x.free === 'number';
+          var extra = known ? Math.max(0, x.minutes - x.free) : 0, level = extra >= 10 ? 'heavy' : extra >= 4 ? 'slow' : 'clear';
           var mins = el('div', 'cv-drives-min cv-acc cv-drives-' + level, right);
           mins.textContent = x.minutes >= 60 ? Math.floor(x.minutes / 60) + 'h ' + (x.minutes % 60) + 'm' : x.minutes + ' min';
-          text(right, 'cv-drives-sub', (level === 'clear' ? 'Clear' : '+' + extra + ' traffic') + ' · ' + x.miles + ' mi' + (x.stale ? ' · old' : ''));
+          var sub = [];
+          if (known) sub.push(level === 'clear' ? 'Clear' : '+' + extra + ' traffic');
+          if (typeof x.miles === 'number') sub.push(x.miles + ' mi');
+          if (x.stale) sub.push('old');
+          text(right, 'cv-drives-sub', sub.join(' · '));
         } else {
           text(right, 'cv-drives-min cv-acc cv-drives-none', '—');
           text(right, 'cv-drives-sub', x && x.error ? 'Unavailable' : 'Checking…');

@@ -552,7 +552,11 @@ export function openEditor(app, view, ctx, { onClose, refresh }) {
       h("div.ins-head", {}, [h("span.ed-widget-icon", {}, "🎨"), h("div", {}, [h("b", {}, "View settings"), h("div.muted.small", {}, "Click something on the canvas to edit it.")])]),
       h("div.ins-field", {}, [h("label", {}, "Screen shape"), shapeSel]),
       mismatch.length ? h("p.small.warn", {}, `${mismatch.map((x) => x.s.name).join(", ")} ${mismatch.length > 1 ? "have" : "has"} a different shape (${mismatch.map((x) => `${x.d.width}×${x.d.height}`).join(", ")}). They'll show this view with bars at the sides.`) : null,
-      ...catalog.viewFields.map((f) => field(f, doc[f.key], (v, coalesce) => { doc[f.key] = v; changed({ coalesce }); })),
+      ...catalog.viewFields.flatMap((f) => [
+        ...(f.section ? [h("div.ed-section-title", {}, f.section)] : []),
+        ...(f.note ? [h("p.small.muted", {}, f.note)] : []),
+        field(f, doc[f.key], (v, coalesce) => { doc[f.key] = v; changed({ coalesce }); })
+      ]),
       h("div.ed-section-title", {}, "Where it's used"),
       ...whereUsed()
     );

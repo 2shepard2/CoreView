@@ -30,9 +30,25 @@ services:
       LAB_FIREWALL_NOTE: ${LAB_FIREWALL_NOTE:-}
       LAB_FIREWALL_ALERT_PREFIX: ${LAB_FIREWALL_ALERT_PREFIX:-}
       LAB_POOL_NOTE: ${LAB_POOL_NOTE:-}
+      LAB_UPS_METRIC: ${LAB_UPS_METRIC:-}
+      LAB_UPS_LABEL: ${LAB_UPS_LABEL:-}
+      LAB_UPS_NOTE: ${LAB_UPS_NOTE:-}
+      LAB_BACKUP_METRIC: ${LAB_BACKUP_METRIC:-}
+      LAB_BACKUP_SELECTOR: ${LAB_BACKUP_SELECTOR:-}
+      LAB_BACKUP_LABEL: ${LAB_BACKUP_LABEL:-}
+      LAB_BACKUP_NOTE: ${LAB_BACKUP_NOTE:-}
+      LAB_BACKUP_STORES: ${LAB_BACKUP_STORES:-}
+      LAB_BACKUP_STALE_DAYS: ${LAB_BACKUP_STALE_DAYS:-}
       # Jellyfin for the "Now showing" widget (API key in secrets/jellyfin_api_key).
       JELLYFIN_URL: ${JELLYFIN_URL:-}
       JELLYFIN_KEY_FILE: /run/secrets/jellyfin_api_key
+      # Music player: Navidrome library (password in secrets/navidrome_password) and Soulbeet requests.
+      NAVIDROME_URL: ${NAVIDROME_URL:-}
+      NAVIDROME_USERNAME: ${NAVIDROME_USERNAME:-}
+      NAVIDROME_PASSWORD_FILE: /run/secrets/navidrome_password
+      SOULBEET_URL: ${SOULBEET_URL:-}
+      MUSIC_SEARCH: ${MUSIC_SEARCH:-itunes}
+      MUSIC_SEARCH_COUNTRY: ${MUSIC_SEARCH_COUNTRY:-US}
       # TomTom for live traffic and Drive times (key in secrets/tomtom_api_key; optional).
       TOMTOM_URL: ${TOMTOM_URL:-}
       TOMTOM_KEY_FILE: /run/secrets/tomtom_api_key

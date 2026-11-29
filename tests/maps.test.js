@@ -68,6 +68,45 @@ test("drive times: a 403 says which API to turn on, and keeps old numbers", asyn
   assert.equal((await none.refresh(["zone.x"])).error, "No TomTom key yet");
 });
 
+test("drive times: a travel-time sensor needs no key and learns a no-traffic time", async () => {
+  let clock = Date.UTC(2026, 10, 26, 12);
+  const realNow = Date.now; Date.now = () => clock;
+  try {
+    const states = { "sensor.waze_office": { state: "26.85", attributes: { distance: 25.547, attribution: "Powered by Waze" } } };
+    const calls = [];
+    const d = createDrives({ key: () => "", states: () => states, fetchImpl: async (u) => { calls.push(u); throw new Error("no"); }, gap: 0 });
+    let r = await d.refresh(["sensor.waze_office"]);
+    assert.equal(r.ok, true);
+    assert.deepEqual({ ...r.routes["sensor.waze_office"], at: 0 }, { minutes: 27, miles: 25.5, at: 0 });
+    assert.equal(calls.length, 0, "sensors never call TomTom");
+    assert.equal(await d.refresh(["sensor.waze_office"]), null, "unchanged sensor: nothing new");
+    clock += 7 * 36e5; states["sensor.waze_office"].state = "34.2";
+    r = await d.refresh(["sensor.waze_office"]);
+    assert.equal(r.routes["sensor.waze_office"].minutes, 34);
+    assert.equal(r.routes["sensor.waze_office"].free, 27, "fastest time seen once warm");
+    states["sensor.waze_office"].state = "unavailable";
+    r = await d.refresh(["sensor.waze_office"]);
+    assert.equal(r.ok, false);
+    assert.equal(r.routes["sensor.waze_office"].stale, true);
+    assert.equal(r.routes["sensor.waze_office"].minutes, 34);
+  } finally { Date.now = realNow; }
+});
+
+test("drive times: TomTom out of credits says so", async () => {
+  const states = { "zone.home": { attributes: { latitude: 33.41, longitude: -112.57 } } };
+  const fetchImpl = async () => ({ ok: false, status: 403, json: async () => ({ detailedError: { code: "InsufficientFunds", message: "You do not have enough credits" } }) });
+  const d = createDrives({ key: () => "k", states: () => states, fetchImpl, gap: 0 });
+  const r = await d.refresh(["33.4,-112.5"]);
+  assert.match(r.error, /out of credits/);
+});
+
+test("drive times widget: sensor rows are followed in HA", () => {
+  const { viewNeeds } = require("../lib/widgets");
+  const n = viewNeeds({ aspect: { w: 1920, h: 1080 }, widgets: [{ id: "d", type: "drives", x: 0, y: 0, w: 30, h: 30, props: { rows: [{ to: "sensor.waze_office" }, { to: "33.4,-112.5" }] } }] });
+  assert.ok(n.entities.includes("sensor.waze_office"));
+  assert.deepEqual(n.drives.sort(), ["33.4,-112.5", "sensor.waze_office"]);
+});
+
 test("gas widget: keeps price sensors, drops junk, and the screen follows them", () => {
   const { cleanView, viewNeeds } = require("../lib/widgets");
   const v = cleanView({ aspect: { w: 1920, h: 1080 }, widgets: [{ id: "g", type: "gas", x: 0, y: 0, w: 30, h: 30, props: {

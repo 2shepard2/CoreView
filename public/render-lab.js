@@ -6,6 +6,16 @@
  * Storage: a rack of vials (tank, the NAS, the backup SSD) and, under each
  * plant, roots for the host's own disks: they spread as its pool fills and
  * turn amber (worn, filling) or red (failing, degraded, full).
+ * Backup server (optional): a stone seed vault beside the vials, holding a
+ * jar of seeds (its datastore) and the jars of the stores that live in it.
+ * Calm: a soft glow and "saved 6h ago". Amber: a guest's newest backup is
+ * older than staleDays, a task failed today, or a jar is filling. Red: a
+ * verify or the last backup failed, or a jar is full. Grey, dashed, "?":
+ * the server or its metrics don't answer (never the last good picture).
+ * UPS (optional): the grow light along the top of the glass. Its lit cells
+ * are the load the UPS carries (10% each). Warm white on mains; amber and
+ * pulsing on battery with the minutes left; red when the battery is low or
+ * a shutdown is coming; dark and dashed with "not answering" without data.
  * Data: stage.data.lab from lib/lab.js (Prometheus).
  *
  * ES5 only, like render.js; tests/es5.test.js applies. Sizes are in em of
@@ -50,6 +60,12 @@
     }
     return '<svg viewBox="0 0 100 60" preserveAspectRatio="none">' + out.join('') + '</svg>';
   }
+  function ago(ms, now) {
+    if (!ms) return 'never';
+    var m = Math.max(0, Math.round((now - ms) / 60000));
+    return m < 2 ? 'just now' : m < 90 ? m + ' min ago' : m < 36 * 60 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + ' days ago';
+  }
+  function minutes(sec) { return sec === null || sec === undefined ? '—' : Math.max(0, Math.round(sec / 60)) + ' min'; }
   function size(bytes) { return bytes === null || bytes === undefined ? '' : bytes >= 1e12 ? (bytes / 1e12).toFixed(1) + ' TB' : Math.round(bytes / 1e9) + ' GB'; }
 
   // ---------- one plant as SVG (viewBox 0 0 120 220, soil at y=220) ----------
@@ -84,7 +100,7 @@
     var root = el('div', 'tr-root', box);
     var head = el('div', 'tr-head', root), tank = el('div', 'tr-tank', root), plinth = el('div', 'tr-plinth', root);
     el('div', 'tr-glass', tank);
-    el('div', 'tr-lamp', tank);
+    var lampEl = el('div', 'tr-lamp', tank);
     // Fireflies live in their own layer, rebuilt only when a service changes,
     // so they keep flying through data refreshes.
     var dyn = el('div', 'tr-dyn', tank), sky = el('div', 'tr-sky', tank);
@@ -100,7 +116,7 @@
       gsvg.push('<ellipse cx="' + px + '" cy="' + (42 - pr * 0.25).toFixed(1) + '" rx="' + pr.toFixed(1) + '" ry="' + (pr * 0.62).toFixed(1) + '" fill="rgb(' + shade + ',' + (shade + 6) + ',' + (shade + 2) + ')"/>');
     }
     ground.innerHTML = '<svg viewBox="0 0 1000 48" preserveAspectRatio="none">' + gsvg.join('') + '</svg>';
-    var props = {}, lastMinute = -1, skySig = null, timeEl = null, dateEl = null, cloudOffline = null;
+    var props = {}, wasSilent = false, lastMinute = -1, skySig = null, timeEl = null, dateEl = null, cloudOffline = null;
     function clock() {
       var now = CVRender.localParts(stage.now(), stage.tzOffsetMin), h = now.h % 12 || 12;
       if (timeEl) timeEl.textContent = h + ':' + pad(now.mi) + (now.h < 12 ? ' AM' : ' PM');
@@ -136,6 +152,48 @@
       if (!pre) return false;
       for (var i = 0; i < (d.alerts || []).length; i++) if (String(d.alerts[i].name).indexOf(pre) === 0) return true;
       return false;
+    }
+    // Silent feed (no fresh lab sample for 3 min): the light and vault say so.
+    function silent(d) { return !d.at || stage.now() - d.at >= 180000; }
+    function powerState(d) {
+      var p = d.power;
+      if (!p) return null;
+      if (silent(d) || !p.up) return { level: 'off', why: p.label + ' not answering' };
+      if (p.shutdown || p.lowBattery) return { level: 'bad', why: p.label + ' battery low · ' + minutes(p.runtime) + ' left' };
+      if (p.onBattery) return { level: 'warn', why: 'On battery · ' + minutes(p.runtime) + ' left' };
+      return { level: 'ok', why: p.label + ' · ' + (p.load === null ? '—' : p.load + '%') + ' load' };
+    }
+    // The vault's stores (by name) from d.stores; the rack skips them.
+    function vaultStores(d) {
+      var out = [], v = d.vault;
+      if (!v) return out;
+      for (var i = 0; i < (d.stores || []).length; i++) if (v.stores.indexOf(d.stores[i].name) >= 0) out.push(d.stores[i]);
+      return out;
+    }
+    function vaultState(d) {
+      var v = d.vault, bad = [], warn = [], i, t = v && v.tasks || {};
+      if (!v) return null;
+      if (silent(d) || !v.up || !v.fresh) return { level: 'gone', why: v.label + ' not answering', short: 'not answering' };
+      if (v.verifyFailed > 0) bad.push(v.verifyFailed + ' backup' + (v.verifyFailed > 1 ? 's' : '') + ' failed verify');
+      if (t.backup && !t.backup.ok) bad.push('last backup failed');
+      if (t.verify && !t.verify.ok) bad.push('last verify failed');
+      if (v.used !== null && v.used >= 0.95) bad.push('seeds jar full');
+      var seeds = bad.length ? 'bad' : 'ok';
+      var jars = vaultStores(d);
+      for (i = 0; i < jars.length; i++) {
+        if (jars[i].up === false) bad.push(jars[i].label + ' not answering');
+        else if (jars[i].used >= 0.95) bad.push(jars[i].label + ' full');
+        else if (jars[i].used >= 0.85) warn.push(jars[i].label + ' ' + pct(jars[i].used) + ' full');
+      }
+      if (v.stale.length) warn.push(v.stale.length + ' backup' + (v.stale.length > 1 ? 's' : '') + ' overdue');
+      if (v.used !== null && v.used >= 0.85 && v.used < 0.95) warn.push('seeds jar ' + pct(v.used) + ' full');
+      for (var k in t) if (t.hasOwnProperty(k) && t[k].failures24h > 0 && (k !== 'backup' || t[k].ok) && (k !== 'verify' || t[k].ok)) warn.push(nice(k) + ' failed today');
+      // The seeds jar carries backup trouble; a store's jar only its own fill.
+      if (seeds === 'ok' && (v.stale.length || (v.used !== null && v.used >= 0.85))) seeds = 'warn';
+      for (k in t) if (seeds === 'ok' && t.hasOwnProperty(k) && t[k].failures24h > 0) seeds = 'warn';
+      if (bad.length) return { level: 'bad', seeds: seeds, why: bad.concat(warn).join(', '), short: bad[0] };
+      if (warn.length) return { level: 'warn', seeds: seeds, why: warn.join(', '), short: warn[0] };
+      return { level: 'ok', seeds: 'ok', why: 'saved ' + ago(v.lastBackupAt, stage.now()), short: 'saved ' + ago(v.lastBackupAt, stage.now()) };
     }
     function fwTitle(f) { return f.name ? f.label + ' · ' + f.name : f.label; }
     function fwName(f) { return f.name || f.label; }
@@ -187,11 +245,60 @@
       for (i = 0; i < (d.stores || []).length; i++) if (d.stores[i].up === false || d.stores[i].used >= 0.95) down.push(d.stores[i].label + (d.stores[i].up === false ? ' not answering' : ' full'));
       var fs = firewallState(d);
       if (fs && fs.level !== 'ok') down.push(d.firewall.label + ' ' + fs.why);
+      var ps = powerState(d), vs = vaultState(d);
+      if (ps && ps.level !== 'ok') down.push(ps.why);
+      if (vs && vs.level !== 'ok') down.push(vs.level === 'gone' ? vs.why : d.vault.label + ': ' + vs.short);
       var guests = 0, run = 0;
       for (i = 0; i < d.hosts.length; i++) { guests += d.hosts[i].guests.length; run += d.hosts[i].running; }
       return { down: down, guests: guests, running: run };
     }
 
+    // ---------- the seed vault (backup server) ----------
+    function jar(parent, cls, label, used, gone, level) {
+      var j = el('div', 'tr-jar ' + cls + (gone ? ' tr-jar-gone' : level && level !== 'ok' ? ' tr-jar-' + level : ''), parent);
+      var fill = el('div', 'tr-jar-fill', j);
+      fill.style.height = gone || used === null || used === undefined ? '0' : Math.round(used * 100) + '%';
+      text(j, 'tr-jar-v', gone ? '?' : used === null || used === undefined ? '—' : Math.round(used * 100) + '%');
+      text(j, 'tr-jar-l', label);
+      return j;
+    }
+    function seedVault(d, rack) {
+      var v = d.vault, vs = vaultState(d), gone = vs.level === 'gone';
+      var box = el('button', 'tr-vault tr-vault-' + vs.level, rack);
+      box.type = 'button';
+      box.title = v.label + ': ' + vs.why;
+      box.setAttribute('aria-label', 'Backups: ' + box.title);
+      // Stone arch (viewBox 0 0 100 120): blocks, a keystone and a dark doorway.
+      var stone = gone ? '#55605c' : vs.level === 'bad' ? '#8a5048' : vs.level === 'warn' ? '#8a7448' : '#6f7d72';
+      var art = el('div', 'tr-vault-art', box);
+      art.innerHTML = '<svg viewBox="0 0 100 120" preserveAspectRatio="none">' +
+        '<path d="M4 120 L4 40 Q4 6 50 4 Q96 6 96 40 L96 120 Z" fill="' + stone + '"/>' +
+        '<path d="M14 120 L14 44 Q14 18 50 16 Q86 18 86 44 L86 120 Z" fill="#101a17"/>' +
+        '<path d="M4 58 H14 M86 58 H96 M4 80 H14 M86 80 H96 M4 102 H14 M86 102 H96 M22 14 L26 24 M78 14 L74 24" stroke="rgba(0,0,0,0.28)" stroke-width="1.6"/>' +
+        '<path d="M44 3 H56 L54 15 H46 Z" fill="' + (gone ? '#6b7672' : '#93a397') + '"/></svg>';
+      text(box, 'tr-vault-l', v.label);
+      var shelf = el('div', 'tr-vault-shelf', box);
+      jar(shelf, 'tr-jar-seeds', 'seeds', v.used, gone, vs.seeds);
+      var stores = vaultStores(d);
+      for (var i = 0; i < stores.length; i++) jar(shelf, 'tr-jar-store', stores[i].label, stores[i].used, gone || stores[i].up === false,
+        stores[i].used >= 0.95 ? 'bad' : stores[i].used >= 0.85 ? 'warn' : 'ok');
+      text(box, 'tr-vault-s', vs.short);
+      box.onclick = function (e) { if (stage.editing) return; e.stopPropagation(); vaultSheet(); };
+    }
+    // ---------- the grow light (UPS) ----------
+    function growLight(d) {
+      var ps = powerState(d);
+      lampEl.className = 'tr-lamp' + (ps && ps.level !== 'ok' ? ' tr-lamp-' + ps.level : '');
+      if (!ps) return;
+      var p = d.power, light = el('button', 'tr-light tr-light-' + ps.level, dyn);
+      light.type = 'button';
+      light.title = ps.why;
+      light.setAttribute('aria-label', 'Power: ' + ps.why);
+      var bar = el('div', 'tr-light-bar', light), lit = ps.level === 'off' || p.load === null ? 0 : Math.max(1, Math.min(10, Math.round(p.load / 10)));
+      for (var i = 0; i < 10; i++) el('i', i < lit ? 'tr-cell-on' : '', bar);
+      text(light, 'tr-light-l', ps.why);
+      light.onclick = function (e) { if (stage.editing) return; e.stopPropagation(); powerSheet(); };
+    }
     function render() {
       clear(head); clear(dyn); clear(plinth);
       var d = lab(), now = CVRender.localParts(stage.now(), stage.tzOffsetMin);
@@ -292,7 +399,8 @@
       // ---------- storage: a rack of vials ----------
       var rack = el('div', 'tr-rack', dyn), stores = d.stores || [{ name: 'tank', label: 'tank', up: true, used: (d.tank || {}).used }];
       var tankBad = ((d.tank || {}).poolsDegraded || []).length > 0;
-      for (i = 0; i < stores.length; i++) (function (sto) {
+      var inVault = d.vault ? d.vault.stores : [];
+      for (i = 0; i < stores.length; i++) if (inVault.indexOf(stores[i].name) < 0) (function (sto) {
         var u = sto.used, lvl = sto.up === false || (sto.name === 'tank' && tankBad) || u >= 0.95 ? 'bad' : u >= 0.85 ? 'warn' : 'ok';
         var vial = el('div', 'tr-vial tr-vial-' + sto.name + (lvl === 'ok' ? '' : ' tr-vial-' + lvl) + (sto.up === false ? ' tr-vial-gone' : ''), rack);
         var water = el('div', 'tr-water', vial);
@@ -302,6 +410,8 @@
         vial.onclick = function (e) { if (stage.editing) return; e.stopPropagation(); storageSheet(); };
       })(stores[i]);
       if (tankBad) text(dyn, 'tr-tag tr-bad-tag', 'pool ' + d.tank.poolsDegraded.join(', '));
+      if (d.vault) seedVault(d, rack);
+      growLight(d);
 
       // ---------- firing alerts: a paper tag on the glass ----------
       var firewallAlert = firewallState(d), alertCount = (d.alerts || []).length + (firewallAlert && firewallAlert.level !== 'ok' && !firewallFiring(d) ? 1 : 0);
@@ -379,6 +489,54 @@
         row(body, ds.level === 'bad' ? 'tr-down' : ds.level === 'warn' ? 'tr-warn' : 'tr-ok', h.name, ds.why || (h.storage && h.storage.localUsed !== null ? 'disk ' + Math.round(h.storage.localUsed * 100) + '% · healthy' : ''));
       }
     }
+    function vaultSheet() {
+      var owner = { widget: id }, d0 = lab();
+      if (!d0 || !d0.vault) return;
+      var body = stage.openSheet(d0.vault.label + ' · backups', owner);
+      owner.redraw = function () {
+        var d = lab(), v = d.vault, vs = vaultState(d), now = stage.now(), t = v.tasks || {};
+        clear(body);
+        if (v.note) text(body, 'hh-p', v.note);
+        text(body, 'hh-p', vs.level === 'gone' ? 'Can\'t hear ' + v.label + ': no fresh backup report, so nothing below is current.' :
+          vs.level === 'ok' ? 'All quiet. ' + v.guests + ' guests have a backup; the newest was ' + ago(v.lastBackupAt, now) + '.' : vs.why);
+        text(body, 'tr-group', 'Jars');
+        row(body, v.used >= 0.95 ? 'tr-down' : v.used >= 0.85 ? 'tr-warn' : 'tr-ok', 'seeds · backup datastore',
+          v.used === null ? '—' : Math.round(v.used * 100) + '% of ' + size(v.size) + (v.snapshots !== null ? ' · ' + v.snapshots + ' backups kept' : ''));
+        var stores = vaultStores(d);
+        for (var i = 0; i < stores.length; i++) row(body, stores[i].up === false || stores[i].used >= 0.95 ? 'tr-down' : stores[i].used >= 0.85 ? 'tr-warn' : 'tr-ok',
+          stores[i].label + (stores[i].note ? ' · ' + stores[i].note : ''), stores[i].up === false ? 'not answering' : stores[i].used === null ? '—' : Math.round(stores[i].used * 100) + '% of ' + size(stores[i].size));
+        text(body, 'tr-group', 'Jobs');
+        var names = [['backup', 'last backup'], ['verify', 'verify'], ['verificationjob', 'verify job'], ['garbage_collection', 'clean-up (GC)'], ['prunejob', 'prune'], ['prune', 'prune'], ['syncjob', 'sync']];
+        for (i = 0; i < names.length; i++) {
+          var tk = t[names[i][0]];
+          if (!tk) continue;
+          row(body, !tk.ok ? 'tr-down' : tk.failures24h ? 'tr-warn' : 'tr-ok', names[i][1], (tk.ok ? 'ok · ' : 'FAILED · ') + ago(tk.at, now) + (tk.failures24h ? ' · ' + tk.failures24h + ' failed today' : ''));
+        }
+        if (v.stale.length) {
+          text(body, 'tr-group', 'Not backed up in ' + v.staleDays + ' days');
+          for (i = 0; i < v.stale.length; i++) row(body, 'tr-warn', v.stale[i].id + ' ' + v.stale[i].name, v.stale[i].days + ' days');
+        }
+      };
+      owner.redraw();
+    }
+    function powerSheet() {
+      var owner = { widget: id }, d0 = lab();
+      if (!d0 || !d0.power) return;
+      var body = stage.openSheet(d0.power.label + ' · power', owner);
+      owner.redraw = function () {
+        var d = lab(), p = d.power, ps = powerState(d);
+        clear(body);
+        if (p.note) text(body, 'hh-p', p.note);
+        text(body, 'hh-p', ps.level === 'off' ? 'Can\'t hear the ' + p.label + ', so the light is dark. The power itself may be fine.' :
+          p.onBattery ? 'The house power is out and the lab is running on the battery.' : 'On house power. The lit cells of the grow light are the load the ' + p.label + ' carries.');
+        if (ps.level === 'off') return;
+        row(body, ps.level === 'ok' ? 'tr-ok' : ps.level === 'warn' ? 'tr-warn' : 'tr-down', 'power', p.onBattery ? 'on battery' : 'house power' + (p.voltage !== null ? ' · ' + p.voltage + ' V' : ''));
+        row(body, p.load >= 80 ? 'tr-warn' : 'tr-ok', 'load', p.load === null ? '—' : p.load + '%');
+        row(body, p.lowBattery ? 'tr-down' : p.charge !== null && p.charge < 50 ? 'tr-warn' : 'tr-ok', 'battery', (p.charge === null ? '—' : p.charge + '%') + ' · ' + minutes(p.runtime) + ' of runtime');
+        if (p.shutdown) row(body, 'tr-down', 'shutdown', 'the lab is shutting down');
+      };
+      owner.redraw();
+    }
     function alertsSheet() {
       var d = lab(), body = stage.openSheet('Alerts'), fs = firewallState(d);
       if (fs && fs.level !== 'ok') row(body, fs.level === 'bad' ? 'tr-down' : 'tr-warn', fwTitle(d.firewall), fs.why);
@@ -395,6 +553,8 @@
       tick: function () {
         var d = lab(), fs = d && firewallState(d);
         if (fs && fs.offline !== cloudOffline) render();
+        else if (d && (d.power || d.vault) && silent(d) !== wasSilent) render();
+        if (d) wasSilent = silent(d);
         var m = CVRender.localParts(stage.now(), stage.tzOffsetMin).mi;
         if (m !== lastMinute) { lastMinute = m; clock(); }
       }

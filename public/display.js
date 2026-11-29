@@ -212,6 +212,34 @@
   // A tablet that runs for weeks: reload once a night to shed any leaks.
   if (app) setInterval(function () { var d = new Date(); if (d.getHours() === 3 && d.getMinutes() === 30) window.location.reload(); }, 60000);
 
-  window.addEventListener('resize', function () { if (stage) stage.resize(); }, false);
+  // The on-screen keyboard shrinks the page from below. Re-fitting the view
+  // would make everything tiny, so while a box has focus keep the full-size
+  // layout and slide it up just enough to show that box above the keyboard.
+  var fullW = window.innerWidth, fullH = window.innerHeight, lift = 0;
+  function typingIn() {
+    var a = document.activeElement;
+    return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') ? a : null;
+  }
+  function setLift(px) {
+    lift = px;
+    var t = px ? 'translateY(-' + px + 'px)' : '';
+    screenEl.style.webkitTransform = t;
+    screenEl.style.transform = t;
+  }
+  window.addEventListener('resize', function () {
+    var w = window.innerWidth, h = window.innerHeight, box = typingIn();
+    if (box && w === fullW && h < fullH) {
+      screenEl.style.bottom = 'auto';
+      screenEl.style.height = fullH + 'px';
+      var bottom = box.getBoundingClientRect().bottom + lift; // where it sits unlifted
+      setLift(Math.max(0, Math.min(fullH - h, Math.round(bottom + 12 - h))));
+      return;
+    }
+    screenEl.style.height = '';
+    screenEl.style.bottom = '';
+    setLift(0);
+    fullW = w; fullH = h;
+    if (stage) stage.resize();
+  }, false);
   hello();
 })();

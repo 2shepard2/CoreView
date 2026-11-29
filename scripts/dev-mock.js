@@ -7,10 +7,18 @@
 // DEMO_HOST=0.0.0.0 listens beyond this machine (e.g. in a container).
 // FIREWALL_STATE=healthy|warm|hot|disk-full|offline|no-temp selects a fully
 // local Terrarium fixture, independent of Prometheus or other lab services.
-function terrariumFixture(state = "healthy") {
+// TERRARIUM_SCENE adds the optional grow light (UPS) and seed vault (backup
+// server): calm|on-battery|battery-low|ups-missing|vault-stale|vault-failed|
+// vault-full|vault-gone|plain (neither configured). Default: calm.
+function terrariumFixture(state = "healthy", scene = "calm") {
   const variants = { healthy: {}, warm: { temp: 84 }, hot: { temp: 93 },
     "disk-full": { disk: 0.94 }, offline: { up: false }, "no-temp": { temp: null } };
   if (!Object.hasOwn(variants, state)) throw new Error("Unknown FIREWALL_STATE: " + state);
+  const fx = buildTerrarium(state, variants, scene), { extraStores = [], ...rest } = fx;
+  rest.stores = rest.stores.concat(extraStores);
+  return rest;
+}
+function buildTerrarium(state, variants, scene) {
   return { ok: true, at: Date.now(),
     firewall: { up: true, temp: 48, disk: 0.14, mem: 0.36, swap: 0, load: 0.18, uptime: 864000,
       label: "OPNsense", name: "gateway", note: "10.0.0.1 · mini PC", alertPrefix: "Opnsense", ...variants[state] },
@@ -19,12 +27,34 @@ function terrariumFixture(state = "healthy") {
       storage: { localUsed: 0.35, disks: [], poolsDegraded: [] } })),
     services: ["dns", "immich", "home-assistant", "gitea"].map((name) => ({ name, category: "home", core: true, host: "guest-1-0", up: true })),
     tank: { used: 0.4, poolsDegraded: [] }, stores: [{ name: "tank", label: "tank", note: "photos & media (sample)", up: true, used: 0.4, size: 8e12 }],
-    internet: { down: 940, up: 40, ping: 12 }, alerts: [] };
+    internet: { down: 940, up: 40, ping: 12 }, alerts: [], ...terrariumExtras(scene) };
+}
+function terrariumExtras(scene) {
+  const now = Date.now(), h = 3600000;
+  const power = { up: true, load: 52, charge: 100, runtime: 780, onBattery: false, lowBattery: false, shutdown: false, voltage: 121, label: "UPS", note: "Sample UPS" };
+  const task = (agoH, ok = true, failures24h = 0) => ({ at: now - agoH * h, ok, failures24h });
+  const vault = { up: true, fresh: true, used: 0.45, size: 5e11, snapshots: 30, guests: 24, verifyFailed: 0, lastBackupAt: now - 6 * h, stale: [],
+    tasks: { backup: task(6), verify: task(9), garbage_collection: task(8), prunejob: task(10) }, stores: ["backup-ssd"], staleDays: 8,
+    label: "backup01", note: "Sample backup server" };
+  const store = { name: "backup-ssd", label: "SSD", note: "file share", up: true, used: 0.44, size: 1.9e12 };
+  const scenes = {
+    calm: {}, plain: null,
+    "on-battery": { power: { onBattery: true, runtime: 660, voltage: 0 } },
+    "battery-low": { power: { onBattery: true, lowBattery: true, charge: 18, runtime: 140, voltage: 0 } },
+    "ups-missing": { power: { up: false, load: null, charge: null, runtime: null } },
+    "vault-stale": { vault: { stale: [{ id: 104, name: "guest-1-4", days: 12 }, { id: 302, name: "guest-3-2", days: 9 }] } },
+    "vault-failed": { vault: { verifyFailed: 1, tasks: { backup: task(6, false, 1), verify: task(9), garbage_collection: task(8), prunejob: task(10) } } },
+    "vault-full": { vault: { used: 0.97 } },
+    "vault-gone": { vault: { up: false, fresh: false } }
+  };
+  if (!Object.hasOwn(scenes, scene)) throw new Error("Unknown TERRARIUM_SCENE: " + scene);
+  if (scenes[scene] === null) return { power: null, vault: null };
+  return { power: { ...power, ...(scenes[scene].power || {}) }, vault: { ...vault, ...(scenes[scene].vault || {}) }, extraStores: [store] };
 }
 // STATION_SCENE selects deterministic, local-only transit-map smoke stories.
 function stationFixture(scene = "healthy") {
   if (scene === "missing") return null;
-  const d = terrariumFixture();
+  const d = terrariumFixture("healthy", "plain");
   switch (scene) {
     case "healthy": break;
     case "real-size":
@@ -69,6 +99,13 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { EventEmitter } = require("node:events");
 const { createApp } = require("../server");
+
+// Fake clock for smoke scripts (Daybreak's sunrise/sunset scenes): POST
+// /dev/clock {"at": "<ISO time>"} moves the server's clock, and screens follow
+// it through serverTime. {"at": null} goes back to real time.
+const realNow = Date.now.bind(Date);
+let clockOffset = 0;
+Date.now = () => realNow() + clockOffset;
 
 const photoDir = "/tmp/cvs-dev-photos";
 if (!process.env.DEMO_MEDIA && !fs.existsSync(path.join(photoDir, "done"))) {
@@ -126,6 +163,8 @@ const states = {
   "person.jordan": { state: "not_home", attributes: { friendly_name: "Jordan" }, last_changed: new Date(Date.now() - 130 * 60000).toISOString() },
   "person.sam": { state: "School", attributes: { friendly_name: "Sam" }, last_changed: new Date(Date.now() - 300 * 60000).toISOString() },
   "person.riley": { state: "home", attributes: { friendly_name: "Riley" }, last_changed: new Date(Date.now() - 600 * 60000).toISOString() },
+  // Demo home location (a city centre, not a house), for Daybreak and maps.
+  "zone.home": { state: "0", attributes: { friendly_name: "Home", latitude: 39.7392, longitude: -104.9903, radius: 100 } },
   "sun.sun": { state: "above_horizon", attributes: { friendly_name: "Sun", next_rising: new Date(Date.now() + 15 * 3600e3).toISOString(), next_setting: new Date(Date.now() + 4 * 3600e3).toISOString() } },
   "todo.shopping_list": { state: "3", attributes: { friendly_name: "Shopping List" } },
   "todo.sam_s_chores": { state: "2", attributes: { friendly_name: "Sam's chores" } },
@@ -233,6 +272,15 @@ const beat = () => mbus.emit("message", "home/signage/matrix/coreview-beacon/sta
 setTimeout(beat, 200); setInterval(beat, 30000);
 const haRest = http.createServer((req, res) => {
   if (req.url === "/dev/calls") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(calls)); }
+  if (req.method === "POST" && req.url === "/dev/clock") {
+    let body = "";
+    req.on("data", (b) => { body += b; });
+    return req.on("end", () => {
+      const at = JSON.parse(body || "{}").at;
+      clockOffset = at ? Date.parse(at) - realNow() : 0;
+      res.writeHead(204); res.end();
+    });
+  }
   // POST /dev/state {"entity_id": {"state": "on", "attributes": {...}}}: change fake HA states (smoke scripts).
   if (req.method === "POST" && req.url === "/dev/state") {
     let body = "";
@@ -248,6 +296,53 @@ const haRest = http.createServer((req, res) => {
   res.end(JSON.stringify(Object.entries(states).map(([entity_id, s]) => ({ entity_id, ...s }))));
 }).listen(0, "127.0.0.1");
 
+// Fake music library for the Music player (MUSIC_SCENE=ok|down|norequests):
+// songs by made-up bands, square colour covers, a 4-second tone as the audio,
+// and requests that go searching -> downloading -> ready in about 6 seconds.
+function fakeMusic(scene) {
+  const COL = ["#8e6bff", "#ff7eb6", "#43a047", "#ffb257", "#1e88e5", "#e57373"];
+  const song = (i, title, artist, album) => ({ id: `s${i}`, title, artist, album, secs: 150 + i * 7, cover: `c${i % COL.length}` });
+  const lib = [
+    song(1, "Golden Hour Bike Ride", "The Parker Band", "Sunny Days"), song(2, "Backyard Fireflies", "The Parker Band", "Sunny Days"),
+    song(3, "Pancake Saturday", "Maple Street Kids", "Weekend Stuff"), song(4, "Glow in the Dark Stars (Extended Sleepover Mix)", "Night Owls of the Very Long Band Name", "Bedtime"),
+    song(5, "Cannonball", "Maple Street Kids", "Weekend Stuff"), song(6, "Paper Airplanes", "The Parker Band", "Sunny Days")
+  ];
+  const albums = [["a1", "Sunny Days", "The Parker Band", "c0"], ["a2", "Weekend Stuff", "Maple Street Kids", "c2"], ["a3", "Bedtime", "Night Owls of the Very Long Band Name", "c4"]]
+    .map(([id, name, artist, cover]) => ({ id, name, artist, cover, count: lib.filter((x) => x.album === name).length }));
+  const reqs = [];
+  const wav = (() => {
+    const rate = 8000, n = rate * 4, b = Buffer.alloc(44 + n * 2);
+    b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+    b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin(i * 2 * Math.PI * 440 / rate) * 6000), 44 + i * 2);
+    return b;
+  })();
+  const down = () => { if (scene === "down") throw Object.assign(new Error("Can't reach the music library"), { status: 502 }); };
+  const pub = (r) => ({ ...r });
+  return {
+    configured: () => true, canRequest: () => scene !== "norequests", start() { return this; }, stop() {},
+    async home() { down(); return { playlists: [{ id: "p1", name: "Car songs", count: 4, cover: "c1" }, { id: "p2", name: "Dance party", count: 3, cover: "c3" }], newest: albums, requests: reqs.slice().reverse().map(pub), canRequest: scene !== "norequests" }; },
+    async search(q) { down(); q = q.toLowerCase(); return { songs: lib.filter((x) => (x.title + x.artist).toLowerCase().includes(q)), albums: albums.filter((a) => a.name.toLowerCase().includes(q)) }; },
+    async albumSongs(id) { const a = albums.find((x) => x.id === id) || albums[0]; return { name: a.name, artist: a.artist, songs: lib.filter((x) => x.album === a.name) }; },
+    async playlistSongs(id) { return { name: id === "p1" ? "Car songs" : "Dance party", songs: lib.slice(0, id === "p1" ? 4 : 3) }; },
+    async cover(id) { const c = COL[Number(String(id).slice(1)) % COL.length] || COL[0]; return { type: "image/svg+xml", body: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="${c}"/><circle cx="5" cy="5" r="2.5" fill="#ffffff" fill-opacity="0.35"/></svg>`) }; },
+    stream(id, req, res) { res.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": wav.length, "Accept-Ranges": "none" }); res.end(wav); },
+    async find(q) { return { tracks: [["Rainbow Roller Skates", "Maple Street Kids", "Summer Jams", "2026"], ["Rainbow Road Trip", "The Parker Band", "", "2025"]]
+      .map(([title, artist, album, year], i) => ({ key: Buffer.from(JSON.stringify({ id: `mb${i}`, title, artist })).toString("base64url"), title, artist, album, year })) }; },
+    async request(key, { screen } = {}) {
+      const t = JSON.parse(Buffer.from(key, "base64url").toString("utf8"));
+      const r = { id: `r${reqs.length + 1}`, at: Date.now(), title: t.title, artist: t.artist, status: "searching", note: "", songId: null, cover: null, art: null, percent: null, screen };
+      reqs.push(r);
+      setTimeout(() => { r.status = "waiting"; }, 2000);
+      setTimeout(() => { r.status = "downloading"; r.percent = 40; }, 3500);
+      setTimeout(() => { r.status = "adding"; r.percent = null; }, 5000);
+      setTimeout(() => { r.status = "ready"; r.songId = "s9"; r.cover = "c5"; lib.push({ id: "s9", title: t.title, artist: t.artist, album: "Summer Jams", secs: 170, cover: "c5" }); }, 6000);
+      return pub(r);
+    },
+    requests: () => reqs.slice().reverse().map(pub)
+  };
+}
+
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cvs-dev-"));
 fs.writeFileSync(path.join(dir, "ha_token"), "fake");
 fs.writeFileSync(path.join(dir, "agent_token"), "dev-agent-token");
@@ -259,10 +354,12 @@ haRest.on("listening", async () => {
   const app = createApp({
     DATA_DIR: env.DATA_DIR || dir, COOKIE_SECURE: env.COOKIE_SECURE || "0", MQTT_URL: "mqtt://fake", FRIGATE_URL: env.FRIGATE_URL || demoFrigate, PROMETHEUS_URL: env.PROMETHEUS_URL || "",
     LAB_STORAGE_METRIC: env.LAB_STORAGE_METRIC || "", LAB_HOST_PATTERN: env.LAB_HOST_PATTERN || "", TZ: env.TZ,
+    // The rest of the lab settings pass through, so a real-Prometheus preview matches the live install.
+    ...Object.fromEntries(Object.entries(env).filter(([k]) => /^LAB_(FIREWALL|POOL|UPS|BACKUP)_/.test(k))),
     ...(photoSource ? {} : { IMMICH_URL: env.IMMICH_URL, IMMICH_KEY_FILE: env.IMMICH_KEY_FILE }),
     HA_URL: `http://127.0.0.1:${haRest.address().port}`, HA_TOKEN_FILE: path.join(dir, "ha_token"),
     AGENT_TOKEN_FILE: env.AGENT_TOKEN_FILE || path.join(dir, "agent_token"), SETUP_CODE_FILE: env.SETUP_CODE_FILE || path.join(dir, "setup_code")
-  }, { ...(env.STATION_SCENE !== "missing" && (env.STATION_SCENE || env.FIREWALL_STATE) ? { lab: { configured: () => true, refresh: async () => env.STATION_SCENE ? stationFixture(env.STATION_SCENE) : terrariumFixture(env.FIREWALL_STATE) } } : {}), ...(photoSource ? { immich: photoSource } : {}), hass, mqtt, ...(env.FRIGATE_URL ? {} : { overlays: { start() { return this; }, stop() {}, listCameras: async () => (demo ? demo.cameras : ["front_entry", "driveway"]).map((name) => ({ name, zones: name === "driveway" ? ["property"] : [] })), latestFrame: frame } }) }).start();
+  }, { ...(env.STATION_SCENE !== "missing" && (env.STATION_SCENE || env.FIREWALL_STATE) ? { lab: { configured: () => true, refresh: async () => env.STATION_SCENE ? stationFixture(env.STATION_SCENE) : terrariumFixture(env.FIREWALL_STATE, env.TERRARIUM_SCENE || "calm") } } : {}), ...(photoSource ? { immich: photoSource } : {}), ...(env.MUSIC_SCENE ? { music: fakeMusic(env.MUSIC_SCENE) } : {}), hass, mqtt, ...(env.FRIGATE_URL ? {} : { overlays: { start() { return this; }, stop() {}, listCameras: async () => (demo ? demo.cameras : ["front_entry", "driveway"]).map((name) => ({ name, zones: name === "driveway" ? ["property"] : [] })), latestFrame: frame } }) }).start();
   const dp = Number(process.env.DISPLAY_PORT || 3296), ap = Number(process.env.ADMIN_PORT || 3297);
   const host = process.env.DEMO_HOST || "127.0.0.1";
   http.createServer(app.displayHandler).listen(dp, host);

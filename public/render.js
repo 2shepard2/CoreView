@@ -490,7 +490,7 @@ var CVRender = (function () {
       root.style.fontFamily = FONTS[view.font] || FONTS.sans;
       // Headline numerals and titles (class cv-acc) can use a second font.
       root.className = 'cv-root' + (view.accentFont ? ' cv-accent-' + view.accentFont : '');
-      var keep = {}, i, w, entry;
+      var keep = {}, i, w, entry, boxes = [];
       for (i = 0; i < view.widgets.length; i++) {
         w = view.widgets[i];
         keep[w.id] = true;
@@ -504,11 +504,17 @@ var CVRender = (function () {
           if (!FACTORIES[w.type] && opts.unknownWidget) opts.unknownWidget(w.type);
           entry.impl = FACTORIES[w.type] ? FACTORIES[w.type](box, stage, w.id) : textWidget(box, stage);
         }
-        stageEl.appendChild(entry.box); // keeps the z-order of the list
+        boxes.push(entry.box);
         place(entry, w);
         entry.impl.update(w.props);
       }
       for (var id in stage.widgets) if (!keep[id]) remove(id);
+      // Keep the z-order of the list, but only move boxes when it changed:
+      // moving one drops focus (on a frame that closes the on-screen keyboard,
+      // whose opening resizes the page and lands here).
+      var kids = stageEl.children, start = kids.length - boxes.length, inOrder = start >= 0;
+      for (i = 0; inOrder && i < boxes.length; i++) if (kids[start + i] !== boxes[i]) inOrder = false;
+      if (!inOrder) for (i = 0; i < boxes.length; i++) stageEl.appendChild(boxes[i]);
       if (theme && theme.view) theme.view();
     };
     function remove(id) {

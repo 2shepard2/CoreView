@@ -13,10 +13,28 @@ export async function settingsPage(onRedraw) {
     h("div.page-head", {}, [h("div", {}, [h("h1", {}, "Settings"), h("p.muted", {}, "How Studio is connected, your sign-in, and backups.")])]),
     connections(s),
     s.signs.length ? signs(s) : null,
+    songRequests(s),
     account(s),
     backups(s),
     about(s)
   ];
+}
+
+// Songs asked for on a Music player, newest first (only when music is set up).
+function songRequests(s) {
+  if (!s.music) return null;
+  const body = h("div.small.muted", {}, "Loading…");
+  const label = { searching: "Looking for it", downloading: "Downloading", ready: "In the library", failed: "Didn't work" };
+  api("GET", "/api/music/requests").then((r) => {
+    body.replaceChildren(r.requests.length ? h("table.req-table", {}, [
+      h("tr", {}, ["When", "Song", "Screen", "Status"].map((t) => h("th", {}, t))),
+      ...r.requests.map((x) => h("tr", {}, [
+        h("td", {}, ago(x.at)), h("td", {}, `${x.artist} – ${x.title}`), h("td", {}, x.screen || ""),
+        h("td", {}, [label[x.status] || x.status, x.note || x.why ? h("span.muted", {}, ` · ${[x.note, x.why].filter(Boolean).join(" · ")}`) : null])
+      ]))
+    ]) : "No songs asked for yet.");
+  }).catch((e) => { body.textContent = e.message; });
+  return section("Song requests", "Every song asked for on a Music player screen. They download on their own.", body);
 }
 
 function section(title, sub, body) {

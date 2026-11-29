@@ -109,3 +109,78 @@ test('extra stores come from the storage metric, not a fixed list', async () => 
   assert.equal(extra[0].used, 0.75);
   assert.ok(!d.stores.some((x) => x.name === 'nas'), 'no store that the metric does not report');
 });
+
+// ---------- grow light (UPS) and seed vault (backup server) ----------
+const { upsQueries, backupQueries } = require('../lib/lab');
+test('UPS and backup queries are optional and isolated', async () => {
+  assert.equal(upsQueries(''), null);
+  assert.equal(backupQueries(''), null);
+  const B = backupQueries('lab_pbs', 'instance="10.0.0.5"');
+  assert.match(B.age, /file=~"\.\*\/lab_pbs\[\.\]prom",instance="10\.0\.0\.5"/);
+  assert.equal(B.hostUp, 'up{instance="10.0.0.5"}');
+  // Not configured: no sections at all.
+  const plain = await source({}, false, {}).refresh();
+  assert.equal(plain.power, null);
+  assert.equal(plain.vault, null);
+});
+test('the vault only counts backups of guests that still exist', async () => {
+  const now = Date.now() / 1000, U = upsQueries('lab_ups'), B = backupQueries('lab_pbs', 'instance="10.0.0.5"');
+  const g = (type, id, age) => ({ metric: { type, id }, value: [now, String(now - age * 86400)] });
+  const t = (type, v) => ({ metric: { type }, value: [now, String(v)] });
+  const values = {
+    pve_guest_info: [], [U.up]: sample(1), [U.load]: sample(52), [U.onBattery]: sample(1), [U.runtime]: sample(660),
+    [B.metricsUp]: sample(1), [B.hostUp]: sample(1), [B.age]: sample(60), [B.size]: sample(1000), [B.used]: sample(450), [B.snapshots]: sample(30),
+    [B.guests]: [g('ct', '101', 1), g('ct', '102', 12), g('vm', '900', 40)],
+    [B.taskAt]: [t('backup', now - 3600)], [B.taskOk]: [t('backup', 0)], [B.failures]: [t('backup', 1)]
+  };
+  values['pve_guest_info{template="0"}'] = [101, 102].map((id) => ({ metric: { id: 'lxc/' + id, name: 'guest-' + id, node: 'pve01', type: 'lxc' }, value: [now, '1'] }));
+  const d = await createLab({ url: 'http://fixture', ups: { metric: 'lab_ups' }, backup: { metric: 'lab_pbs', selector: 'instance="10.0.0.5"', label: 'backup01', stores: 'ssd' },
+    fetchImpl: async (url) => { const q = new URL(url).searchParams.get('query'); return { ok: true, json: async () => ({ data: q ? { result: values[q] || [] } : { alerts: [] } }) }; } }).refresh();
+  assert.deepEqual([d.power.up, d.power.load, d.power.onBattery, d.power.runtime], [true, 52, true, 660]);
+  assert.equal(d.vault.guests, 2, 'vm/900 is retired and does not count');
+  assert.deepEqual(d.vault.stale.map((x) => [x.id, x.name, x.days]), [[102, 'guest-102', 12]]);
+  assert.equal(d.vault.used, 0.45);
+  assert.deepEqual(d.vault.tasks.backup, { at: (now - 3600) * 1000, ok: false, failures24h: 1 });
+  assert.deepEqual(d.vault.stores, ['ssd']);
+  assert.equal(d.vault.fresh, true);
+});
+const lightOf = (r) => r.nodes.filter((n) => /^tr-light /.test(n.className)).at(-1);
+const vaultOf = (r) => r.nodes.filter((n) => /^tr-vault /.test(n.className)).at(-1);
+const statusOf = (r) => r.nodes.filter((n) => /^tr-status/.test(n.className)).at(-1).textContent;
+for (const [scene, light, vault, words] of [
+  ['calm', 'ok', 'ok', 'All quiet'], ['on-battery', 'warn', 'ok', 'On battery · 11 min left'], ['battery-low', 'bad', 'ok', 'UPS battery low · 2 min left'],
+  ['ups-missing', 'off', 'ok', 'UPS not answering'], ['vault-stale', 'ok', 'warn', 'backup01: 2 backups overdue'],
+  ['vault-failed', 'ok', 'bad', 'backup01: 1 backup failed verify'], ['vault-full', 'ok', 'bad', 'backup01: seeds jar full'], ['vault-gone', 'ok', 'gone', 'backup01 not answering']]) {
+  test(`grow light and seed vault: ${scene}`, () => {
+    const r = render(terrariumFixture('healthy', scene));
+    assert.ok(lightOf(r).className.includes('tr-light-' + light));
+    assert.ok(vaultOf(r).className.includes('tr-vault-' + vault));
+    assert.ok(statusOf(r).includes(words), statusOf(r));
+    // The SSD lives in the vault, so the rack no longer has its vial.
+    assert.ok(!r.nodes.some((n) => /tr-vial-backup-ssd/.test(n.className)));
+    vaultOf(r).onclick({ stopPropagation() {} });
+    assert.match(r.stage.sheetTitle, /backup01 · backups/);
+    lightOf(r).onclick({ stopPropagation() {} });
+    assert.match(r.stage.sheetTitle, /UPS · power/);
+  });
+}
+test('only the seeds jar carries backup trouble; the light shows load in tenths', () => {
+  const r = render(terrariumFixture('healthy', 'vault-failed'));
+  const jars = r.nodes.filter((n) => /^tr-jar /.test(n.className));
+  assert.ok(jars[0].className.includes('tr-jar-bad'));
+  assert.ok(!/tr-jar-(bad|warn)/.test(jars[1].className));
+  const lit = lightOf(r).children[0].children.filter((n) => n.className === 'tr-cell-on').length;
+  assert.equal(lit, 5);
+});
+test('a silent feed darkens the light and greys the vault, never the last good picture', () => {
+  const r = render(terrariumFixture('healthy', 'calm'));
+  r.advance(180000);
+  assert.ok(lightOf(r).className.includes('tr-light-off'));
+  assert.ok(vaultOf(r).className.includes('tr-vault-gone'));
+});
+test('without a UPS or backup server the terrarium is unchanged', () => {
+  const r = render(terrariumFixture('healthy', 'plain'));
+  assert.equal(lightOf(r), undefined);
+  assert.equal(vaultOf(r), undefined);
+  assert.equal(statusOf(r), 'All quiet · 4 services up · 24 of 24 guests running');
+});

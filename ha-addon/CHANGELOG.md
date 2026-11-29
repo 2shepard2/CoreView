@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.15.0
+
+- Daybreak and Music player widgets, drive times from Home Assistant
+  travel-time sensors, Terrarium grow light and seed vault. See the main
+  CHANGELOG.
+
 ## 2.14.0
 
 - Countdown widget, Neon Coast holiday theme (with an "until" date), Aquarium
