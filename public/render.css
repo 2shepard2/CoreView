@@ -229,6 +229,10 @@
 .hh-pstat { font-weight: 600; margin-top: 0.1em; opacity: 0.48; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* tiles: to-do, time since, button, status */
+.hh-todolist { height: 100%; overflow: hidden; }
+.hh-todolist .hh-list { margin: 0; }
+.hh-todolist .hh-h { font-size: 0.5em; margin-bottom: 0.4em; }
+.hh-todolist .hh-li { font-size: 1em; padding: 0.45em 0.1em; cursor: pointer; }
 .hh-tile { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; height: 100%; }
 .hh-ic {
   position: relative; width: 1.81em; height: 1.81em; line-height: 1.81em; margin-right: 0.5em; border-radius: 0.625em; text-align: center;
@@ -1127,3 +1131,68 @@ canvas.wb-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100
 /* Daybreak (render-daybreak.js): one SVG that fills the widget box. */
 .db-root { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; background: #182438; }
 .db-svg { display: block; width: 100%; height: 100%; }
+
+/* Sports: team scores (render-sports.js). Teams are round badges in their own colour, not logos (CSP: no remote images). */
+.sp-root { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; box-sizing: border-box; padding: 0.5em 0.7em; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; font-family: Manrope, Roboto, Arial, sans-serif; color: #ffffff; line-height: 1.15; background: rgba(18, 22, 34, 0.62); border-radius: 0.9em; }
+.sp-empty { text-align: center; color: #9aa3ad; font-size: 1em; font-weight: 600; }
+.sp-row { -webkit-flex: 1 1 0; flex: 1 1 0; min-height: 0; max-height: 5em; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 0.25em 0.2em; border-bottom: 1px solid rgba(255, 255, 255, 0.1); overflow: hidden; }
+.sp-row:last-child { border-bottom: 0; }
+.sp-badge { -webkit-flex: 0 0 auto; flex: 0 0 auto; width: 2.7em; height: 2.7em; border-radius: 50%; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; font-weight: 800; font-size: 1em; letter-spacing: -0.02em; border: 0.1em solid rgba(255, 255, 255, 0.4); box-sizing: border-box; overflow: hidden; }
+.sp-badge-t { font-size: 0.82em; }
+.sp-badge-long .sp-badge-t { font-size: 0.6em; }
+.sp-badge-big { width: 4.6em; height: 4.6em; border-width: 0.14em; }
+.sp-badge-big .sp-badge-t { font-size: 1.15em; }
+.sp-badge-big.sp-badge-long .sp-badge-t { font-size: 0.85em; }
+.sp-main { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; padding: 0 0.7em; }
+.sp-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 1.15em; font-weight: 800; }
+.sp-rec { margin-left: 0.5em; font-size: 0.7em; font-weight: 600; color: #aab3bd; }
+.sp-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.8em; font-weight: 600; color: #cfd6de; margin-top: 0.15em; }
+.sp-last { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.66em; color: #8f99a5; margin-top: 0.2em; }
+.sp-live { display: inline-block; font-weight: 800; letter-spacing: 0.08em; color: #ffb257; margin-right: 0.6em; font-size: 0.9em; }
+.sp-dot { display: inline-block; width: 0.55em; height: 0.55em; border-radius: 50%; background: #ffb257; margin-right: 0.4em; -webkit-animation: cv-breathe 4s ease-in-out infinite; animation: cv-breathe 4s ease-in-out infinite; }
+.sp-final { font-weight: 700; color: #cfd6de; }
+.sp-scores { -webkit-flex: 0 0 auto; flex: 0 0 auto; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+.sp-sc { min-width: 1.5em; text-align: center; }
+.sp-num { font-size: 2em; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.sp-lab { font-size: 0.6em; font-weight: 700; color: #9aa3ad; margin-top: 0.15em; white-space: nowrap; }
+.sp-dash { font-size: 1.2em; font-weight: 600; color: #7f8893; padding: 0 0.25em; }
+.sp-dim .sp-num, .sp-dim.sp-bignum { color: #7f8893; }
+.sp-bright .sp-num { color: #ffffff; }
+.sp-k-gone, .sp-k-bye, .sp-k-notfound { color: #8f99a5; }
+.sp-k-gone .sp-name, .sp-k-bye .sp-name, .sp-k-notfound .sp-name { color: #aab3bd; }
+.sp-k-gone .sp-sub, .sp-k-bye .sp-sub, .sp-k-notfound .sp-sub { color: #8f99a5; }
+.sp-spot { -webkit-flex: 1 1 auto; flex: 1 1 auto; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; text-align: center; padding: 0.3em 0.4em; min-height: 0; overflow: hidden; }
+.sp-spot-head { font-size: 0.7em; font-weight: 700; color: #aab3bd; letter-spacing: 0.06em; margin-bottom: 0.6em; }
+.sp-spot-head .sp-league { margin-left: 0.8em; }
+.sp-face { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; -webkit-justify-content: center; justify-content: center; }
+.sp-side { -webkit-flex: 0 1 28%; flex: 0 1 28%; min-width: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; }
+.sp-side-name { margin-top: 0.4em; font-size: 0.9em; font-weight: 800; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-side-rec { font-size: 0.6em; font-weight: 600; color: #aab3bd; margin-top: 0.15em; }
+.sp-mid { -webkit-flex: 0 0 auto; flex: 0 0 auto; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 0.55em 0.6em 0; }
+.sp-bignum { font-size: 3.6em; font-weight: 800; letter-spacing: -0.04em; line-height: 1; min-width: 0.9em; text-align: center; }
+.sp-mid .sp-dash { font-size: 1.8em; }
+.sp-vs { font-size: 1.6em; font-weight: 700; color: #aab3bd; padding: 0 0.5em; }
+.sp-spot-foot { margin-top: 0.7em; font-size: 1em; font-weight: 700; color: #e4e9ee; }
+.sp-spot .sp-last { font-size: 0.6em; margin-top: 0.5em; }
+.sp-k-gone .sp-spot-foot, .sp-k-bye .sp-spot-foot, .sp-k-notfound .sp-spot-foot { color: #8f99a5; }
+
+/* Headlines (render-news.js): text only, em sizes follow the "Text size" field. */
+.nw-box { line-height: 1.2; }
+.nw-title { font-weight: 700; font-size: 1.25em; margin-bottom: 0.5em; -webkit-flex: none; flex: none; }
+.nw-list { -webkit-flex: 1; flex: 1; min-height: 0; overflow: hidden; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+.nw-row { -webkit-flex: none; flex: none; padding: 0.45em 0; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.nw-row:first-child { border-top: 0; padding-top: 0; }
+.nw-head, .nw-big { font-weight: 700; overflow: hidden; text-overflow: ellipsis; word-wrap: break-word; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 2.5em; }
+.nw-meta { margin-top: 0.15em; font-size: 0.72em; font-weight: 600; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nw-one { -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; }
+.nw-fade { -webkit-animation: nw-in 0.9s ease-out; animation: nw-in 0.9s ease-out; }
+.nw-big { font-size: 1.7em; line-height: 1.15; -webkit-line-clamp: 5; max-height: 5.8em; }
+.nw-one .nw-meta { margin-top: 0.5em; font-size: 0.8em; }
+.nw-dots { -webkit-flex: none; flex: none; text-align: center; padding-top: 0.4em; line-height: 0; }
+.nw-dot { display: inline-block; width: 0.45em; height: 0.45em; margin: 0 0.2em; border-radius: 50%; background: currentColor; opacity: 0.25; }
+.nw-dot-on { opacity: 0.85; }
+.nw-note { -webkit-flex: none; flex: none; margin-top: 0.4em; font-size: 0.7em; font-weight: 600; opacity: 0.5; color: #b8bcc8; }
+.nw-msg { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; font-size: 1.15em; font-weight: 700; opacity: 0.75; }
+.nw-grey { color: #b8bcc8; opacity: 0.8; }
+@-webkit-keyframes nw-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nw-in { from { opacity: 0; } to { opacity: 1; } }

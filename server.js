@@ -19,6 +19,7 @@ const { createLab } = require("./lib/lab");
 const { createJellyfin } = require("./lib/jellyfin");
 const { createMusic } = require("./lib/music");
 const { createImmich } = require("./lib/immich");
+const { createFolderPhotos } = require("./lib/folder-photos");
 const { createHass } = require("./lib/hass");
 const { createOverlayWatcher, cleanOverlay, DEFAULT_OVERLAY } = require("./lib/overlay");
 const { createTimers, cleanTimer } = require("./lib/timers");
@@ -31,13 +32,14 @@ const { exportBackup, readBackup } = require("./lib/backup");
 const seasons = require("./lib/seasons");
 const { createTiles } = require("./lib/tiles");
 const { createDrives } = require("./lib/drives");
+const { createNews } = require("./lib/news");
 const { version: VERSION } = require("./package.json");
 const STARTED = Date.now();
 
 const PUBLIC = path.join(__dirname, "public");
 // The display page's code, hashed: a screen that sees a new value after
 // reconnecting (a deploy) reloads itself.
-const DISPLAY_FILES = ["display.html", "display.js", "display.css", "render.js", "render-household.js", "render-whiteboard.js", "render-lab.js", "render-aquarium.js", "render-daybreak.js", "render-station.js", "render-media.js", "render-seasons.js", "render-maps.js", "render-ambient.js", "render-countdown.js", "render-music.js", "render.css"];
+const DISPLAY_FILES = ["display.html", "display.js", "display.css", "render.js", "render-household.js", "render-whiteboard.js", "render-lab.js", "render-aquarium.js", "render-sports.js", "render-news.js", "render-daybreak.js", "render-station.js", "render-media.js", "render-seasons.js", "render-maps.js", "render-ambient.js", "render-countdown.js", "render-music.js", "render.css"];
 const CODE_VERSION = (() => {
   const h = crypto.createHash("sha256");
   for (const f of DISPLAY_FILES) { try { h.update(fs.readFileSync(path.join(PUBLIC, f))); } catch (_e) { /* missing in tests */ } }
@@ -69,6 +71,21 @@ function createApp(env = process.env, deps = {}) {
   const keyFor = (id, url) => () => { const c = conn.get(id); return c.url === url ? c.secret : ""; };
   const makeImmich = () => { const url = conn.get("immich").url; return createImmich({ baseUrl: url, readKey: keyFor("immich", url), cacheDir: path.join(dataDir, "previews"), log }); };
   let immich = deps.immich || makeImmich();
+  // Photos folder (households without Immich): PHOTOS_DIR, else data/photos.
+  const folder = deps.folderPhotos || createFolderPhotos({ dir: env.PHOTOS_DIR || path.join(dataDir, "photos"), log });
+  // One photo source for routes and the editor: folder albums and photos
+  // answer first (their ids only exist after a scan of the folder), then Immich.
+  const photos = {
+    configured: () => immich.configured() || folder.configured(),
+    async listAlbums() {
+      const out = folder.configured() ? folder.listAlbums().map((a) => ({ ...a, source: "folder" })) : [];
+      if (!immich.configured()) return out;
+      try { return out.concat((await immich.listAlbums()).map((a) => ({ ...a, source: "immich" }))); }
+      catch (ex) { if (out.length) { log(`photos: Immich albums unavailable (${ex.message}); showing folder albums only`); return out; } throw ex; }
+    },
+    album: async (id) => (folder.hasAlbum(id) ? folder.album(id) : immich.configured() ? immich.album(id) : []),
+    preview: async (id) => (folder.isKnown(id) ? folder.preview(id) : immich.configured() ? immich.preview(id) : null)
+  };
   const secureCookies = env.COOKIE_SECURE !== "0";
 
   // ---------- live connections ----------
@@ -148,7 +165,11 @@ function createApp(env = process.env, deps = {}) {
   const SLIM_ATTRS = ["friendly_name", "unit_of_measurement", "temperature", "temperature_unit", "device_class", "humidity",
     "current_temperature", "battery_level", "error_text", "next_rising", "next_setting", "elevation",
     "hvac_action", "hvac_modes", "current_humidity", "min_temp", "max_temp", "target_temp_step"];
-  let extraAttrs = new Set(), gasSensors = new Set();
+  // Team scores: the Team Tracker attributes the widget reads (public sports data; the logo URLs stay home, the badge is drawn from team_colors).
+  const SPORTS_ATTRS = ["sport", "league", "team_abbr", "team_name", "team_score", "team_record", "team_rank", "team_homeaway", "team_colors", "team_winner",
+    "opponent_abbr", "opponent_name", "opponent_score", "opponent_record", "opponent_colors", "opponent_winner", "date", "kickoff_in", "venue", "tv_network",
+    "quarter", "clock", "possession", "last_play", "down_distance_text", "api_message"];
+  let extraAttrs = new Set(), gasSensors = new Set(), sportsSensors = new Set();
   function slimState(s) {
     if (!s) return null;
     const a = s.attributes || {};
@@ -165,6 +186,9 @@ function createApp(env = process.env, deps = {}) {
       // A zone's location centres the Map widget (people's locations never go out).
       const a = id.startsWith("zone.") && hass && hass.states[id] && hass.states[id].attributes;
       if (a && out[id]) Object.assign(out[id].attributes, { latitude: a.latitude, longitude: a.longitude });
+      // A Team scores sensor's game details (colours arrive as a list of two).
+      const t = sportsSensors.has(id) && hass && hass.states[id] && hass.states[id].attributes;
+      if (t && out[id]) for (const k of SPORTS_ATTRS) if (t[k] !== undefined && (typeof t[k] !== "object" || Array.isArray(t[k]))) out[id].attributes[k] = t[k];
       // A Gas prices sensor's station street (only those: "address" elsewhere could be a person's).
       const g = gasSensors.has(id) && hass && hass.states[id] && hass.states[id].attributes;
       if (g && out[id] && typeof g.address === "string") out[id].attributes.address = g.address;
@@ -221,11 +245,12 @@ function createApp(env = process.env, deps = {}) {
   const tomtomKey = () => { const c = conn.get("tomtom"); return c.source === "server" || c.url === "https://api.tomtom.com" ? c.secret : ""; };
   const tiles = deps.tiles || createTiles({ tomtomKey, log });
   const drives = deps.drives || createDrives({ key: tomtomKey, states: () => (hass ? hass.states : {}), log });
-  const household = deps.household || createHousehold({ hass: () => hass, frigateUrl: () => conn.get("frigate").url, log, lab, jellyfin, drives });
+  const news = deps.news || createNews({ log });
+  const household = deps.household || createHousehold({ hass: () => hass, frigateUrl: () => conn.get("frigate").url, log, lab, jellyfin, drives, news });
   function allNeeds() {
     const views = [];
     for (const v of Object.values(store.data.views)) views.push(v.published, v.draft);
-    const merged = { calendars: new Map(), todos: new Set(), forecasts: new Set(), cameras: {}, attrs: new Set(), gas: new Set(), lab: false, jellyfin: false, drives: new Set() };
+    const merged = { calendars: new Map(), todos: new Set(), forecasts: new Set(), cameras: {}, attrs: new Set(), gas: new Set(), sports: new Set(), lab: false, jellyfin: false, drives: new Set(), news: new Set() };
     for (const v of views) {
       const n = viewNeeds(v);
       for (const c of n.calendars) merged.calendars.set(c.entity, merged.calendars.get(c.entity) || c.birthdays);
@@ -235,8 +260,10 @@ function createApp(env = process.env, deps = {}) {
       if (n.data.includes("lab")) merged.lab = true;
       if (n.data.includes("jellyfin")) merged.jellyfin = true;
       for (const d of n.drives) merged.drives.add(d);
+      for (const u of n.news) merged.news.add(u);
       for (const w of (v && v.widgets) || []) {
         if (w.type === "entity" && w.props.attribute) merged.attrs.add(w.props.attribute);
+        if (w.type === "sports") for (const r of w.props.teams || []) if (r.entity) merged.sports.add(r.entity);
         if (w.type === "gas") for (const r of w.props.rows || []) for (const e of [r.regular, r.premium]) if (e) merged.gas.add(e);
       }
     }
@@ -246,8 +273,9 @@ function createApp(env = process.env, deps = {}) {
     const n = allNeeds();
     extraAttrs = n.attrs;
     gasSensors = n.gas;
+    sportsSensors = n.sports;
     household.sync({ calendars: [...n.calendars].map(([entity, birthdays]) => ({ entity, birthdays })),
-      todos: [...n.todos], forecasts: [...n.forecasts], cameras: n.cameras, lab: n.lab, jellyfin: n.jellyfin, drives: [...n.drives].sort() });
+      todos: [...n.todos], forecasts: [...n.forecasts], cameras: n.cameras, lab: n.lab, jellyfin: n.jellyfin, drives: [...n.drives].sort(), news: [...n.news].sort() });
   }
   household.on("change", (keys) => {
     const snap = household.snapshot(keys);
@@ -565,7 +593,7 @@ function createApp(env = process.env, deps = {}) {
       matrix: matrix.list(),
       minimatrix: minimatrix.list(),
       matrixOptions: { effects: EFFECTS, palettes: PALETTES, audioModes: AUDIO_MODES, icons: ICONS, severities: SEVERITIES },
-      integrations: { immich: immich.configured(), homeAssistant: Boolean(hass && hass.connected), haConfigured: Boolean(haUrl() && haToken()), frigate: Boolean(conn.get("frigate").url) },
+      integrations: { immich: immich.configured(), photosFolder: folder.configured(), homeAssistant: Boolean(hass && hass.connected), haConfigured: Boolean(haUrl() && haToken()), frigate: Boolean(conn.get("frigate").url) },
       seasonal: seasonalInfo(),
       tzOffsetMin: tzOffsetMin(), serverTime: Date.now()
     };
@@ -893,7 +921,7 @@ function createApp(env = process.env, deps = {}) {
     try {
       if (req.method === "GET" && p === "/health") return send(res, 200, { ok: true });
       if (req.method === "GET" && (p === "/" || p === "/index.html")) return serveFile(res, path.join(PUBLIC, "display.html"), CSP);
-      if (req.method === "GET" && ["/display.js", "/display.css", "/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render.css"].includes(p)) {
+      if (req.method === "GET" && ["/display.js", "/display.css", "/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-sports.js", "/render-news.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render.css"].includes(p)) {
         return serveFile(res, path.join(PUBLIC, p.slice(1)));
       }
       if (req.method === "GET" && FONT_FILES.includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
@@ -995,13 +1023,13 @@ function createApp(env = process.env, deps = {}) {
       let m;
       if (req.method === "GET" && (m = /^\/api\/album\/([0-9a-f-]{36})$/.exec(p))) {
         if (!allowedAlbums.has(m[1])) return send(res, 403, { error: "Album not on this screen" });
-        return send(res, 200, { photos: await immich.album(m[1]) });
+        return send(res, 200, { photos: await photos.album(m[1]) });
       }
       if (req.method === "GET" && (m = /^\/api\/photo\/([0-9a-f-]{36})$/.exec(p))) {
         let ok = false;
-        for (const a of allowedAlbums) if ((await immich.album(a)).some((x) => x.id === m[1])) { ok = true; break; }
+        for (const a of allowedAlbums) if ((await photos.album(a)).some((x) => x.id === m[1])) { ok = true; break; }
         if (!ok) return send(res, 403, { error: "Photo not on this screen" });
-        const img = await immich.preview(m[1]);
+        const img = await photos.preview(m[1]);
         if (!img) return send(res, 404, { error: "Not found" });
         return send(res, 200, img.body, { "Content-Type": img.type, "Cache-Control": "private, max-age=86400" });
       }
@@ -1049,7 +1077,7 @@ function createApp(env = process.env, deps = {}) {
     try {
       if (req.method === "GET" && p === "/health") return send(res, 200, { ok: true });
       if (req.method === "GET" && (p === "/" || p === "/index.html")) return serveFile(res, path.join(PUBLIC, "studio", "index.html"), CSP);
-      if (req.method === "GET" && ["/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render.css", "/scoreboard.js", "/minimatrix.js"].includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
+      if (req.method === "GET" && ["/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-sports.js", "/render-news.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render.css", "/scoreboard.js", "/minimatrix.js"].includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
       if (req.method === "GET" && FONT_FILES.includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
       if (req.method === "GET" && p.startsWith("/studio/")) return serveFile(res, path.normalize(path.join(PUBLIC, p)));
 
@@ -1293,10 +1321,11 @@ function createApp(env = process.env, deps = {}) {
       }
 
       // Integrations
-      if (req.method === "GET" && p === "/api/immich/albums") return send(res, 200, { albums: await immich.listAlbums() });
-      if (req.method === "GET" && (m = /^\/api\/immich\/album\/([0-9a-f-]{36})$/.exec(p))) return send(res, 200, { photos: await immich.album(m[1]) });
+      // Albums from the photos folder and Immich (paths kept for older editors).
+      if (req.method === "GET" && p === "/api/immich/albums") return send(res, 200, { albums: await photos.listAlbums() });
+      if (req.method === "GET" && (m = /^\/api\/immich\/album\/([0-9a-f-]{36})$/.exec(p))) return send(res, 200, { photos: await photos.album(m[1]) });
       if (req.method === "GET" && (m = /^\/api\/(?:immich\/)?photo\/([0-9a-f-]{36})$/.exec(p))) {
-        const img = await immich.preview(m[1]);
+        const img = await photos.preview(m[1]);
         if (!img) throw err(404, "Not found");
         return send(res, 200, img.body, { "Content-Type": img.type, "Cache-Control": "private, max-age=86400" });
       }
@@ -1318,7 +1347,7 @@ function createApp(env = process.env, deps = {}) {
       }
       if (req.method === "GET" && p === "/api/household") {
         syncHousehold();
-        const keys = String(url.searchParams.get("keys") || "").split(",").filter((k) => /^(cal|todo|fc):[a-z_]+\.[a-z0-9_]+$|^cams$|^lab$|^jellyfin$|^drives$/.test(k)).slice(0, 50);
+        const keys = String(url.searchParams.get("keys") || "").split(",").filter((k) => /^(cal|todo|fc):[a-z_]+\.[a-z0-9_]+$|^cams$|^lab$|^jellyfin$|^drives$|^news$/.test(k)).slice(0, 50);
         return send(res, 200, { data: household.snapshot(keys) });
       }
       if (req.method === "GET" && (m = /^\/api\/person\/(person\.[a-z0-9_]+)$/.exec(p))) return personPicture(res, m[1]);

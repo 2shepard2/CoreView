@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.16.0 (2026-12-10)
+
+- **Photos from a folder.** The Photo slideshow no longer needs Immich: put
+  photos in the photos folder, one subfolder per album, and pick it like any
+  album. In the Home Assistant app the folder is **Media > coreview-photos**
+  (upload from the Media panel or the companion app); elsewhere it is
+  `PHOTOS_DIR` (default `data/photos`). New photos show up within a minute,
+  phone photos turn upright, and files a screen can't show (iPhone HEIC,
+  videos) are skipped. Folder and Immich albums can be mixed.
+
+- **Google speaker voice timers on screen.** A screen's Timer pop-up can now
+  follow a Google speaker (Home Assistant's community Google Home
+  integration): "Hey Google, set a pasta timer for 10 minutes" puts a
+  "Pasta" countdown card on the screen, several timers each get their own
+  card, cancelled ones vanish and a ringing one shows "Done!" until it is
+  stopped on the speaker.
+
+- New **Team scores** widget: your teams' next game ("Next: vs Rivertown
+  Bears · Sat 1:30 PM · FOX"), a live score with the clock and last play, and
+  the final, from Home Assistant Team Tracker sensors. A list of up to six
+  teams, or one big "spotlight" card that picks the live or next game. Teams
+  are drawn as badges in their own colours.
+
+- New **Headlines** widget: news headlines from the RSS or Atom feeds you
+  choose, as a list or a rotating ticker, newest first, with the source and
+  how long ago. A source that stops answering is left out and noted; old
+  headlines are never shown as fresh.
+
 ## 2.15.0 (2026-11-29)
 
 - New **Daybreak** widget: a quiet flat landscape (desert, tide pools, pines,

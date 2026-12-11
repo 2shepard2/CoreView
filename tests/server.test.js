@@ -559,3 +559,37 @@ test("backup and restore: round trip, junk refused, sign-in untouched", async ()
     assert.equal((await agent("POST", `${s.admin}/api/restore`, { ...backup, data: { ...backup.data, views: {} } })).status, 400);
   } finally { s.close(); }
 });
+
+test("photos folder: albums sit beside Immich's and screens get only their own", async () => {
+  const s = await start();
+  try {
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    fs.mkdirSync(path.join(s.dir, "photos", "Garden"), { recursive: true });
+    fs.mkdirSync(path.join(s.dir, "photos", "Private"));
+    fs.writeFileSync(path.join(s.dir, "photos", "Garden", "rose.jpg"), jpg);
+    fs.writeFileSync(path.join(s.dir, "photos", "Private", "other.jpg"), jpg);
+    const albums = (await agent("GET", `${s.admin}/api/immich/albums`)).data.albums;
+    assert.deepEqual(albums.map((a) => [a.name, a.source]), [["Garden", "folder"], ["Private", "folder"], ["Family", "immich"]]);
+    const garden = albums[0].id, otherPhoto = albums[1].thumb;
+    assert.equal((await agent("GET", `${s.admin}/api/state`)).data.integrations.photosFolder, true);
+
+    const hello = await fetch(`${s.display}/api/hello`, { method: "POST", headers: { "User-Agent": OLD_UA, "Content-Type": "application/json" }, body: JSON.stringify({ w: 1024, h: 600 }) });
+    const first = await hello.json();
+    const devCookie = hello.headers.get("set-cookie").split(";")[0];
+    const view = (await agent("POST", `${s.admin}/api/views`, { name: "Kitchen" })).data;
+    const draft = { ...view.draft, widgets: view.draft.widgets.map((w) => (w.type === "photos" ? { ...w, props: { ...w.props, albumId: garden } } : w)) };
+    assert.equal((await agent("PUT", `${s.admin}/api/views/${view.id}/draft`, { draft })).status, 200);
+    assert.equal((await agent("POST", `${s.admin}/api/views/${view.id}/publish`)).status, 200);
+    const pair = await agent("POST", `${s.admin}/api/pair`, { code: first.code, name: "Kitchen" });
+    assert.equal((await agent("PATCH", `${s.admin}/api/screens/${pair.data.screenId}`, { viewId: view.id })).status, 200);
+
+    const list = await (await fetch(`${s.display}/api/album/${garden}`, { headers: { cookie: devCookie } })).json();
+    assert.equal(list.photos.length, 1);
+    const photo = await fetch(`${s.display}/api/photo/${list.photos[0].id}`, { headers: { cookie: devCookie } });
+    assert.equal(photo.status, 200);
+    assert.equal(photo.headers.get("content-type"), "image/jpeg");
+    assert.deepEqual(Buffer.from(await photo.arrayBuffer()), jpg);
+    assert.equal((await fetch(`${s.display}/api/photo/${otherPhoto}`, { headers: { cookie: devCookie } })).status, 403);
+    assert.equal((await fetch(`${s.display}/api/album/${albums[1].id}`, { headers: { cookie: devCookie } })).status, 403);
+  } finally { s.close(); }
+});

@@ -569,11 +569,12 @@ export function openEditor(app, view, ctx, { onClose, refresh }) {
     let albums;
     try { albums = ctx.albums || (ctx.albums = (await api("GET", "/api/immich/albums")).albums); }
     catch (ex) { return toast(`Couldn't load albums: ${ex.message}`, "error"); }
+    if (!albums.length) return modal("Choose an album", [h("p", {}, "No albums yet. Connect Immich in Settings, or put photos in the photos folder: one subfolder per album (in the Home Assistant app that is the coreview-photos folder under Media). New photos show up within a minute.")]);
     const m = modal("Choose an album", [h("div.album-grid", {}, albums.map((a) => h(`button.album${a.id === w.props.albumId ? ".active" : ""}`, {
       onclick: () => { w.props.albumId = a.id; m.close(); changed(); }
     }, [
       h("div.album-cover", {}, a.thumb ? h("img", { src: `/api/photo/${a.thumb}`, alt: "", loading: "lazy" }) : "🖼"),
-      h("b", {}, a.name), h("small.muted", {}, `${a.count} items`)
+      h("b", {}, a.name), h("small.muted", {}, `${a.count} items${a.source === "folder" ? " · photos folder" : ""}`)
     ])))]);
   }
   async function pickCamera(onPick) {

@@ -62,6 +62,11 @@ watch list in the Matrix card's **Settings**; when a watched team's game is live
 clock becomes a scoreboard with both teams' logos, then shows the final score
 for 5 minutes.
 
+The same sensors feed the **Team scores** widget on screens: add one row per
+team (the sensor, and optionally a shorter name). Only the game details the
+widget draws leave the server; team logos stay home (screens draw a badge in
+the team's colours instead).
+
 ## 3b. Kitchen timers (optional)
 
 Any [timer helper](https://www.home-assistant.io/integrations/timer/) works:
@@ -72,6 +77,17 @@ down on their own clocks from the timer's end time, so pausing, resuming and
 cancelling show straight away and nothing is sent every second. HA's
 `last_transition` attribute tells a finished timer from a cancelled one; only a
 finished one shows "Done".
+
+**Google speakers.** With the community
+[Google Home integration](https://github.com/leikoilja/ha-google-home) each
+speaker has a `sensor.<speaker>_timers` sensor listing its voice timers. Pick
+that sensor in a screen's Timer pop-up ("voice timers"): every timer on the
+speaker gets its own card, named as spoken ("set a pasta timer" shows
+"Pasta"), soonest first. A ringing timer shows "Done!" until it is stopped on
+the speaker. With no timers HA reports the sensor as `unavailable`; that is
+normal. The integration signs in with a Google account (its browser sign-in
+keeps a long-lived token in HA): use an account that is a member of your home
+and that you are comfortable connecting.
 
 ## 4. A 16x16 WLED panel (optional)
 

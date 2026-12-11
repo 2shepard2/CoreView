@@ -185,7 +185,10 @@ const states = {
   "binary_sensor.garage_door": { state: "off", attributes: { friendly_name: "Garage Door", device_class: "garage_door" } },
   // Aquarium extras
   "binary_sensor.back_window": { state: "off", attributes: { friendly_name: "Back Window", device_class: "window" } },
-  "binary_sensor.laundry_leak": { state: "off", attributes: { friendly_name: "Laundry Leak", device_class: "moisture" } }
+  "binary_sensor.laundry_leak": { state: "off", attributes: { friendly_name: "Laundry Leak", device_class: "moisture" } },
+  // Team scores: two made-up Team Tracker sensors (a next game and a bye week)
+  "sensor.team_falcons": { state: "PRE", attributes: { friendly_name: "Falcons", sport: "football", league: "NFL", team_abbr: "FAL", team_name: "Falcons", team_colors: ["#a71930", "#000000"], team_record: "6-3", team_homeaway: "home", opponent_abbr: "RVB", opponent_name: "Rivertown Bears", opponent_colors: ["#0b162a", "#c83803"], date: new Date(Date.now() + 26 * 3600e3).toISOString(), tv_network: "FOX" } },
+  "sensor.team_comets": { state: "BYE", attributes: { friendly_name: "Comets", team_abbr: "COM", team_name: "Comets" } }
 };
 { // dogs went out 70 minutes ago (house-local, no offset, like HA)
   const d = new Date(Date.now() - 70 * 60000), p = (n) => String(n).padStart(2, "0");
@@ -270,7 +273,35 @@ const mqtt = {
 };
 const beat = () => mbus.emit("message", "home/signage/matrix/coreview-beacon/status", Buffer.from(JSON.stringify({ online: true, width: 96, height: 32, features: ["clock"] })));
 setTimeout(beat, 200); setInterval(beat, 30000);
+// NEWS_SCENE selects the fake news feeds served at /dev/feed/<a-f>.xml (Headlines
+// widget): ok (default), one-down (b.xml answers 500), all-down, empty (valid
+// feeds with no items), real-size (30 items per feed, very long headlines).
+// Local-only, fictional Parker-family headlines; a is RSS, b is Atom.
+function newsFeed(name, scene = "ok", now = Date.now()) {
+  if (scene === "all-down" || (scene === "one-down" && name === "b")) return null;
+  const titles = {
+    a: ["Parker Falls council votes to keep the pool open through October", "Library story hour moves to Saturday mornings", "Road crews finish the Elm Street resurfacing early",
+      "Farmers market adds a second weekend & extended hours", "High school band heads to the state finals", "Water main repair on Birch Lane: what to know"],
+    b: ["Parker County fair draws record crowds", "New bakery on Main Street opens Friday", "Volunteers needed for the river clean-up day",
+      "Bus route 4 changes start next week", "Cold snap expected: Parker Falls forecast for the weekend"],
+    c: ["Parker Falls wins the regional chili cook-off", "Fire station open house this Sunday"], d: ["Elm Street school wins statewide reading award"],
+    e: ["Parker Valley Gazette: letters to the editor"], f: ["County sheriff reminds drivers to slow down near schools"]
+  }[name] || [];
+  const long = (i) => `${titles[i % titles.length] || "Parker Falls news"} ${scene === "real-size" ? "as neighbours, shop owners and the volunteer committee all weigh in on what the change means for families across the whole county this winter" : ""}`.trim();
+  const n = scene === "empty" ? 0 : scene === "real-size" ? 30 : titles.length;
+  const items = Array.from({ length: n }, (_, i) => ({ title: scene === "real-size" ? `${long(i)} (${i + 1})` : titles[i], at: now - (name.charCodeAt(0) - 96) * 7 * 60000 - i * (scene === "real-size" ? 41 : 83) * 60000 }));
+  if (name === "b") {
+    return `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Parker County Courier</title>${items.map((x) => `<entry><title>${x.title.replace(/&/g, "&amp;")}</title><link rel="alternate" href="http://news.example.invalid/${x.at}"/><updated>${new Date(x.at).toISOString()}</updated></entry>`).join("")}</feed>`;
+  }
+  return `<?xml version="1.0"?><rss version="2.0"><channel><title>${{ a: "Parker Falls Gazette", c: "Parker Falls Radio", d: "Elm Street School News", e: "Valley Gazette", f: "County Updates" }[name] || "Feed"}</title>${items.map((x) => `<item><title><![CDATA[${x.title}]]></title><link>http://news.example.invalid/${x.at}</link><pubDate>${new Date(x.at).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
+}
 const haRest = http.createServer((req, res) => {
+  let nf = /^\/dev\/feed\/([a-f])\.xml$/.exec(req.url);
+  if (nf) {
+    const xml = newsFeed(nf[1], process.env.NEWS_SCENE || "ok");
+    if (xml === null) { res.writeHead(500); return res.end("down"); }
+    res.writeHead(200, { "Content-Type": "application/rss+xml" }); return res.end(xml);
+  }
   if (req.url === "/dev/calls") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(calls)); }
   if (req.method === "POST" && req.url === "/dev/clock") {
     let body = "";
@@ -353,7 +384,7 @@ haRest.on("listening", async () => {
   const frame = demo && demo.cameraFrame ? demo.cameraFrame : async () => immich.preview(photos[2].id);
   const app = createApp({
     DATA_DIR: env.DATA_DIR || dir, COOKIE_SECURE: env.COOKIE_SECURE || "0", MQTT_URL: "mqtt://fake", FRIGATE_URL: env.FRIGATE_URL || demoFrigate, PROMETHEUS_URL: env.PROMETHEUS_URL || "",
-    LAB_STORAGE_METRIC: env.LAB_STORAGE_METRIC || "", LAB_HOST_PATTERN: env.LAB_HOST_PATTERN || "", TZ: env.TZ,
+    LAB_STORAGE_METRIC: env.LAB_STORAGE_METRIC || "", LAB_HOST_PATTERN: env.LAB_HOST_PATTERN || "", TZ: env.TZ, PHOTOS_DIR: env.PHOTOS_DIR || "",
     // The rest of the lab settings pass through, so a real-Prometheus preview matches the live install.
     ...Object.fromEntries(Object.entries(env).filter(([k]) => /^LAB_(FIREWALL|POOL|UPS|BACKUP)_/.test(k))),
     ...(photoSource ? {} : { IMMICH_URL: env.IMMICH_URL, IMMICH_KEY_FILE: env.IMMICH_KEY_FILE }),

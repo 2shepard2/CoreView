@@ -60,7 +60,7 @@ test("blank optional values leave integrations unset and preserve defaults", () 
   const { env, secretFiles, messages } = optionsToConfig({ connect_home_assistant: false,
     immich_url: " ", immich_api_key: "", frigate_url: "", jellyfin_url: "", jellyfin_api_key: "",
     tomtom_api_key: "", prometheus_url: "", mqtt_url: " ", mqtt_username: "", mqtt_password: "", mqtt_topic_root: " " });
-  assert.deepEqual(env, { DATA_DIR: "/data", COOKIE_SECURE: "0", SETTINGS_LOCK: "0", MQTT_TOPIC_ROOT: "home/signage" });
+  assert.deepEqual(env, { DATA_DIR: "/data", PHOTOS_DIR: "/media/coreview-photos", COOKIE_SECURE: "0", SETTINGS_LOCK: "0", MQTT_TOPIC_ROOT: "home/signage" });
   assert.deepEqual(secretFiles, {});
   assert.equal(messages.length, 1);
   assert.equal(env.TZ, undefined);

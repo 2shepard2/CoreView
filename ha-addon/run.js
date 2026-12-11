@@ -7,12 +7,14 @@ const { spawn } = require("node:child_process");
 
 const SECRET_DIR = "/tmp/secrets";
 const DATA_DIR = "/data";
+// Home Assistant's media folder (Media in the sidebar): one subfolder per album.
+const PHOTOS_DIR = "/media/coreview-photos";
 const text = (v) => typeof v === "string" ? v.trim() : "";
 
 // Pure mapping: no environment reads, IO, logging or mutation of inputs.
 // supervisor.mqtt is the successful /services/mqtt response's `data` object.
 function optionsToConfig(options = {}, supervisor = {}) {
-  const env = { DATA_DIR, COOKIE_SECURE: options.cookie_secure === true ? "1" : "0",
+  const env = { DATA_DIR, PHOTOS_DIR, COOKIE_SECURE: options.cookie_secure === true ? "1" : "0",
     SETTINGS_LOCK: options.settings_lock === true ? "1" : "0",
     MQTT_TOPIC_ROOT: text(options.mqtt_topic_root) || "home/signage" };
   const secretFiles = {};
@@ -125,6 +127,11 @@ async function main() {
   delete env.SUPERVISOR_TOKEN;
   delete env.HASSIO_TOKEN;
   if (process.getuid() === 0) {
+    // Make the photos folder so it shows up under Media, readable by the server
+    // user; the household's photos in it keep their own owners.
+    try {
+      if (fs.existsSync(path.dirname(PHOTOS_DIR))) { fs.mkdirSync(PHOTOS_DIR, { recursive: true }); fs.chmodSync(PHOTOS_DIR, 0o755); }
+    } catch (error) { console.log(`Photos folder not available (${error.code || error.message}); Immich albums still work.`); }
     ownTree(DATA_DIR);
     ownTree(SECRET_DIR);
     process.setgroups([]);

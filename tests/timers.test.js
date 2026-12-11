@@ -210,3 +210,62 @@ test("a zone update keeps its location, so the Map stays centred", async () => {
     assert.equal(upd.attributes.persons, undefined, "who is in a zone never goes out");
   } finally { app.stop(); d.close(); a.close(); }
 });
+
+// Google speaker timers: the shape the community Google Home integration
+// reported on a real speaker (three timers, one named by voice).
+const G = "sensor.kitchen_speaker_timers";
+function speaker(t0 = 1_800_000_000_000) {
+  const clock = { t: t0 };
+  const states = {};
+  const timers = createTimers({ states: () => states, now: () => clock.t });
+  const set = (list) => {
+    states[G] = { state: list.length ? at(list[0].fire_time * 1000) : "unavailable",
+      attributes: { friendly_name: "Kitchen speaker Timers", device_class: "timestamp", next_timer_status: list.length ? list[0].status : "none", timers: list } };
+    timers.onStates([G]);
+  };
+  const timer = (id, minutes, status = "set", label = null) => ({ timer_id: `timer/${id}`, fire_time: Math.round((t0 + minutes * 60000) / 1000),
+    local_time: "x", local_time_iso: "x", duration: `0:${String(minutes).padStart(2, "0")}:00`, remaining: null, status, label });
+  return { clock, timers, set, timer };
+}
+
+test("cleanTimer accepts a Google speaker's timers sensor", () => {
+  assert.deepEqual(cleanTimer({ enabled: true, entities: [G, T, "switch.x"] }).entities, [G, T]);
+});
+
+test("a speaker's timers each get a card, soonest first, named as spoken", () => {
+  const { timers, set, timer, clock } = speaker();
+  const cfg = cleanTimer({ enabled: true, entities: [G], doneSeconds: 60 });
+  set([timer("c", 10, "set", "pasta"), timer("a", 3), timer("b", 5)]);
+  const list = timers.list(cfg);
+  assert.deepEqual(list.map((x) => [x.label, x.state, x.endsAt - clock.t, x.duration]),
+    [["3 min timer", "running", 180000, 180000], ["5 min timer", "running", 300000, 300000], ["Pasta", "running", 600000, 600000]]);
+  assert.equal(new Set(list.map((x) => x.entity)).size, 3, "each card has its own key");
+  assert.ok(list.every((x) => x.entity.startsWith(`${G}#`)));
+});
+
+test("cancelled speaker timers vanish; ringing shows as done until stopped", () => {
+  const { timers, set, timer, clock } = speaker();
+  const cfg = cleanTimer({ enabled: true, entities: [G], doneSeconds: 60 });
+  set([timer("a", 3), timer("b", 5)]);
+  set([timer("b", 5)]);
+  assert.deepEqual(timers.list(cfg).map((x) => x.label), ["5 min timer"]);
+  clock.t += 5 * 60000;
+  set([timer("b", 5, "ringing")]);
+  const [ringing] = timers.list(cfg);
+  assert.equal(ringing.state, "done");
+  assert.ok(ringing.until >= clock.t + 5 * 60000, "stays up while the speaker rings, not just doneSeconds");
+  set([timer("c", 10), timer("b", 0, "ringing")]);
+  assert.deepEqual(timers.list(cfg).map((x) => x.state), ["done", "running"], "a ringing card keeps its place in front");
+  set([]);
+  assert.deepEqual(timers.list(cfg), [], "stopped on the speaker: gone, and 'unavailable' with no timers is not an error");
+  assert.deepEqual(timers.list({ ...cfg, doneSeconds: 0 }), []);
+  set([timer("x", 1, "ringing")]);
+  assert.deepEqual(timers.list({ ...cfg, doneSeconds: 0 }), [], "doneSeconds 0 = no Done card");
+});
+
+test("paused speaker timers and junk entries", () => {
+  const { timers, set, timer } = speaker();
+  const cfg = cleanTimer({ enabled: true, entities: [G, T] });
+  set([{ ...timer("p", 8, "paused"), remaining: "0:04:30" }, null, "junk", { status: "set" }, { ...timer("q", 2), label: "  " }]);
+  assert.deepEqual(timers.list(cfg).map((x) => [x.label, x.state, x.remaining || null]), [["2 min timer", "running", null], ["8 min timer", "paused", 270000]]);
+});

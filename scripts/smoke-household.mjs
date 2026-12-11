@@ -153,6 +153,16 @@ try {
   expect403 = false;
   await shot(display, "17-after");
 
+  // To-do list as a whole list on the screen (look: "list"): tap a row to check it off.
+  const listed = widgets.map((w) => w.id === "shop" ? { ...w, h: 15, props: { ...w.props, look: "list", size: 2 } } : w);
+  await api("PUT", `/api/views/${view.id}/draft`, { draft: { ...view.draft, background: "#0b0f14", widgets: listed } });
+  await api("POST", `/api/views/${view.id}/publish`);
+  await display.waitForSelector(".cv-todo .hh-todolist .hh-li");
+  await pause(800);
+  await shot(display, "17-todo-list-look");
+  await display.click(".cv-todo .hh-todolist .hh-li >> nth=0");
+  await expectCall((c) => c.service === "update_item" && c.data.entity_id === "todo.shopping_list" && c.data.status === "completed", "check off from the list look");
+
   // The editor shows the rows UI for the calendar.
   await studio.goto(`${STUDIO}/#/edit/${view.id}`);
   await studio.waitForSelector(".ed-canvas");

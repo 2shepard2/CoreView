@@ -68,6 +68,21 @@ when your reverse proxy supplies HTTPS; then browsers will only send Studio's
 session cookie over HTTPS. Enabling it while visiting Studio over HTTP will
 prevent sign-in from sticking. The add-on does not terminate HTTPS itself.
 
+## Photos without Immich
+
+The add-on creates a **coreview-photos** folder in Home Assistant's media
+folder. Open **Media** in the Home Assistant sidebar, go to **My media >
+coreview-photos**, make a folder for each album (for example "Family" or
+"Holidays") and upload photos into it, from a computer or the Home Assistant
+companion app on a phone. In Studio, add a **Photo slideshow** and choose the
+album; folder albums are marked "photos folder". New photos show up within a
+minute.
+
+JPEG, PNG, GIF and WebP are shown. iPhone HEIC photos are skipped: set the
+phone's camera to "Most Compatible", or export them as JPEG. Photos are sent
+to screens at full size, so for older tablets and frames keep them under a
+few megabytes each. Immich albums keep working beside the folder.
+
 ## Data and security
 
 Supervisor persists and backs up `/data`: Studio state, saved connections,
@@ -81,7 +96,9 @@ The Supervisor token is removed from the server child's environment.
 Startup briefly runs as root to prepare Supervisor's mounted `/data` and
 hand its contents to UID/GID 10250. It then drops supplementary groups and
 runs the launcher and server as the `studio` user. Existing data symlinks
-are rejected. No host networking, devices, Docker API, extra privileges or
+are rejected. Home Assistant's media folder is mapped so the photos folder
+works; CoreView only reads photos from `coreview-photos` and creates nothing
+else there. No host networking, devices, Docker API, extra privileges or
 AppArmor exceptions are requested. The time zone comes from Supervisor.
 
 ## Troubleshooting

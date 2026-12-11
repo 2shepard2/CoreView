@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.16.0
+
+- Photos from a folder: the add-on maps Home Assistant's media folder and
+  creates `coreview-photos` in it. Add photos under **Media > coreview-photos**
+  (one subfolder per album) and choose them in the Photo slideshow; no Immich
+  needed.
+- Google speaker voice timers in the Timer pop-up, Team scores and Headlines
+  widgets. See the main CHANGELOG.
+
 ## 2.15.0
 
 - Daybreak and Music player widgets, drive times from Home Assistant

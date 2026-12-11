@@ -75,7 +75,7 @@ Station, Daybreak and more.
 
 | Widget | What it shows |
 | --- | --- |
-| Photo slideshow | an Immich album, with captions (place, year) |
+| Photo slideshow | an Immich album, or a plain folder of photos, with captions (place, year) |
 | Clock, Text, Weather, Sky | time, a message, current weather, a sky that follows the real sun and moon with a 12-hour temperature ribbon |
 | Home Assistant tile, Status icons, Status tile | any entity; a row of door/lock/garage icons; "quiet until busy" tiles (washer and dryer) |
 | Calendar | today and tomorrow, or a rolling month; add and erase events from the screen |
@@ -96,6 +96,8 @@ Station, Daybreak and more.
 | Now showing | a movie-theatre poster for what was just added to Jellyfin, switching to what's playing (optional, needs a Jellyfin API key) |
 | Music player | your own music library (Navidrome) played on the screen, with search, playlists and "Ask for a song" requests that download by themselves (Soulbeet, optional) |
 | Daybreak | a quiet landscape that keeps the time of day: the sun and moon rise and set at the real times at home, with the weather and today's high and low |
+| Team scores | your teams' next game, live score and final, from Home Assistant Team Tracker sensors: a list, or one big card |
+| Headlines | news from the RSS or Atom feeds you choose, as a list or a rotating ticker |
 
 **Camera pop-up**: when Frigate sees a person on cameras you pick (optionally
 only in certain zones and hours), chosen screens pop up that camera's live view
@@ -104,7 +106,8 @@ for a few seconds.
 **Timer pop-up**: while a Home Assistant timer (`timer.*` helper) runs, chosen
 screens show a countdown card over whatever view they show, with pause and a
 flashing "Done!" (per screen: **Timer pop-up** on the Screens page). The Matrix
-can show the same countdown instead of its clock.
+can show the same countdown instead of its clock. It can also follow the voice
+timers of a Google speaker (see [`docs/home-assistant.md`](docs/home-assistant.md)).
 
 **Holiday themes**: decorations over every screen, picked by the calendar
 (Halloween from Oct 15, Thanksgiving through Thanksgiving Day, Christmas until
@@ -337,7 +340,13 @@ travel-time sensor, such as one from the built-in **Waze Travel Time** integrati
 "no traffic" time, so Studio learns the fastest time it sees for each place
 over a week and shows "+N traffic" once it has 6 hours of readings.
 
-### Photos (Immich)
+### Photos (a folder, or Immich)
+
+**No Immich?** Put photos in the `photos` folder inside Studio's data folder
+(or set `PHOTOS_DIR`), one subfolder per album, and they appear in the same
+album picker within a minute. In the Home Assistant app the folder is **Media >
+coreview-photos**. JPEG, PNG, GIF and WebP are shown; HEIC and videos are
+skipped.
 
 Albums are chosen per widget, not on the Settings page: add a **Photo
 slideshow** to a view in the editor and Studio shows a grid of albums to pick

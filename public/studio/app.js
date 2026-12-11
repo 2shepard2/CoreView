@@ -122,7 +122,7 @@ function shell(active, content) {
       h(`a.nav-item${active === "settings" ? ".active" : ""}`, { href: "#/settings" }, ["⚙ ", "Settings"]),
       h("div.spacer"),
       h("div.integrations", {}, [
-        dot(i.immich, "Immich photos"),
+        i.photosFolder && !i.immich ? dot(true, "Photos folder") : dot(i.immich, "Immich photos"),
         dot(i.homeAssistant, i.haConfigured ? "Home Assistant" : "Home Assistant (no token yet)"),
         dot(i.frigate, "Frigate cameras")
       ]),
@@ -372,7 +372,12 @@ async function overlayDialog(s) {
 // countdown card over its view.
 async function timerDialog(s) {
   let timers = [];
-  try { timers = (await api("GET", "/api/ha/entities?domain=timer")).entities; }
+  try {
+    timers = (await api("GET", "/api/ha/entities?domain=timer")).entities;
+    // Google speakers' voice timers (the community Google Home integration): one sensor per speaker.
+    const speakers = (await api("GET", "/api/ha/entities?domain=sensor")).entities.filter((e) => /_timers$/.test(e.id));
+    timers = timers.concat(speakers.map((e) => ({ ...e, name: `${e.name} (voice timers)` })));
+  }
   catch (ex) { toast(ex.message, "error"); }
   const t = { enabled: false, entities: [], doneSeconds: 60, ...(s.timer || {}) };
   const enabled = h("input", { type: "checkbox", checked: !!t.enabled });
@@ -380,10 +385,10 @@ async function timerDialog(s) {
   const doneSeconds = h("input", { type: "number", min: 0, max: 600, value: t.doneSeconds });
   const collect = () => ({ enabled: enabled.checked, entities: rows.filter((r) => r.box.checked).map((r) => r.e.id), doneSeconds: Number(doneSeconds.value) });
   const m = modal(`Timer pop-up · ${s.name}`, [
-    h("p.muted", {}, "While one of these Home Assistant timers runs, the screen shows a countdown card over its view. Pausing and cancelling show too."),
+    h("p.muted", {}, "While one of these Home Assistant timers runs, the screen shows a countdown card over its view. Pausing and cancelling show too. A Google speaker's voice timers (Google Home integration) each get their own card, named as spoken (\u201cpasta timer\u201d)."),
     h("label.check.big", {}, [enabled, " Show the timer pop-up on this screen"]),
     h("div.cam-list", {}, rows.length ? rows.map((r) => h("div.cam-row", {}, [h("label.check", {}, [r.box, ` ${r.e.name}`]), h("span.muted.small", {}, ` ${r.e.id}`)]))
-      : h("p.muted", {}, "No timer helpers found in Home Assistant.")),
+      : h("p.muted", {}, "No timer helpers or Google speaker timers found in Home Assistant.")),
     h("label.field", {}, ["Show “Done!” for (seconds, 0 = not at all)", doneSeconds])
   ], [
     h("button.btn", { onclick: async () => {

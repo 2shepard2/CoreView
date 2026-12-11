@@ -361,8 +361,18 @@
     var root = el('div', 'hh-tile', box), props = {};
     function items() { var d = stage.data['todo:' + props.entity]; return d ? d.items : []; }
     function open() { return items().filter(function (x) { return !x.done; }); }
+    function renderList() {
+      root.className = 'hh-todolist';
+      var list = open();
+      var h = heading(root, props.title || nameOf(stage, props.entity), list.length ? list.length + ' left' : '');
+      if (props.allowAdd) tap(h, stage, sheet);
+      if (!props.entity) { text(root, 'hh-li hh-muted', stage.editing ? 'Choose a list' : ''); return; }
+      checklist(root, list, props.allowCheck, function (it) { stage.act(id, 'check', { uid: it.uid, done: true }); }, 'All done!');
+    }
     function render() {
       clear(root);
+      root.className = 'hh-tile';
+      if (props.look === 'list') { renderList(); var o = stage.sheetOwner(); if (o && o.widget === id) o.redraw(); return; }
       text(root, 'hh-ic', props.icon || '🛒');
       var mid = el('div', 'hh-tile-mid', root);
       var list = open();
@@ -391,7 +401,7 @@
       };
       owner.redraw();
     }
-    tap(root, stage, sheet);
+    tap(root, stage, function () { if (props.look !== 'list') sheet(); });
     return { update: function (pr) { props = pr; size(box, props, stage); render(); }, data: render };
   }
 
