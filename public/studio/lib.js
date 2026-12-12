@@ -132,6 +132,10 @@ export function dataKeys(views) {
     if (w.type === "cameras" && (p.cameras || []).length) keys.add("cams");
     if (w.type === "terrarium") keys.add("lab");
     if (w.type === "nowshowing") keys.add("jellyfin");
+    if (w.type === "news" || w.type === "clips") keys.add("news");
+    if (w.type === "livetv") keys.add("live");
+    if (w.type === "ticker") { keys.add("scores"); keys.add("news"); }
+    if (w.type === "news" || w.type === "clips" || w.type === "livetv" || w.type === "ticker") keys.add("topics");
   }
   return [...keys];
 }

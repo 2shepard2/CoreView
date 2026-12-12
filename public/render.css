@@ -1196,3 +1196,69 @@ canvas.wb-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100
 .nw-grey { color: #b8bcc8; opacity: 0.8; }
 @-webkit-keyframes nw-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes nw-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Web page (render-web.js) ---------- */
+.wp-root { position: relative; width: 100%; height: 100%; overflow: hidden; }
+/* Live: the site is in a layer under the widgets; the box is see-through and only its back button takes taps. */
+.wp-live { pointer-events: none; }
+.wp-live .wp-back { pointer-events: auto; }
+.wp-layer { position: absolute; overflow: hidden; background-color: #ffffff; }
+.wp-frame { position: absolute; left: 0; top: 0; border: 0; background-color: #ffffff; -webkit-transform-origin: 0 0; transform-origin: 0 0; }
+.wp-note { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; text-align: center; color: #5b6470; font-size: 1em; padding: 0 1em; box-sizing: border-box; }
+.wp-empty, .wp-card { background-color: #1b2028; color: #9aa3ad; }
+.wp-card { color: #e6e9ee; }
+.wp-back { position: absolute; z-index: 2; border: 0; border-radius: 2em; padding: 0.55em 1.2em; font: inherit; font-size: 1em; font-weight: 700; color: #ffffff; background-color: #20252b; background-color: rgba(32, 37, 43, 0.82); box-shadow: 0 0.15em 0.6em rgba(0, 0, 0, 0.35); cursor: pointer; }
+.wp-bl { left: 1em; bottom: 1em; }
+.wp-br { right: 1em; bottom: 1em; }
+.wp-tl { left: 1em; top: 1em; }
+.wp-tr { right: 1em; top: 1em; }
+
+/* ---------- Live TV and Video clips (render-video.js) ---------- */
+.vt-root { position: relative; width: 100%; height: 100%; }
+.vt-screen { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: #000000; border-radius: 0.6em; overflow: hidden; }
+.vt-has-bar .vt-screen { height: 84%; }
+.vt-player, .vt-still { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; }
+.vt-badge { position: absolute; left: 0.8em; top: 0.8em; padding: 0.2em 0.6em; border-radius: 0.3em; background-color: #c8282b; color: #ffffff; font-weight: 700; font-size: 0.9em; }
+.vt-msg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; text-align: center; padding: 0 1em; box-sizing: border-box; background-color: #141922; }
+.vt-big { font-size: 1.4em; font-weight: 700; }
+.vt-small { font-size: 0.9em; margin-top: 0.5em; }
+.vt-grey { color: #8c949e; }
+.vt-bar { position: absolute; left: 0; bottom: 0; width: 100%; height: 14%; white-space: nowrap; overflow: hidden; }
+.vt-chan { height: 100%; margin-right: 0.5em; padding: 0 1em; border: 0; border-radius: 0.5em; font: inherit; font-weight: 700; color: #e6e9ee; background-color: #232a35; cursor: pointer; }
+.vt-on { background-color: #c8282b; color: #ffffff; }
+.vc-box { overflow: hidden; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+.vc-title { font-size: 1.3em; font-weight: 700; margin-bottom: 0.4em; }
+.vc-msg { font-size: 1.1em; margin: 0.4em 0; }
+.vc-grey { color: #8c949e; }
+.vc-note { color: #8c949e; font-size: 0.8em; margin-top: 0.3em; }
+.vc-grid { -webkit-flex: 1; flex: 1; min-height: 0; overflow: hidden; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: flex-start; align-content: flex-start; margin: 0 -0.3em; }
+.vc-tile { box-sizing: border-box; padding: 0 0.3em 0.6em; cursor: pointer; }
+.vc-pic { position: relative; width: 100%; padding-top: 56.25%; border-radius: 0.4em; overflow: hidden; background-color: #232a35; }
+.vc-img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.vc-playicon { position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -0.8em 0 0 -0.5em; border-style: solid; border-width: 0.8em 0 0.8em 1.3em; border-color: transparent transparent transparent rgba(255, 255, 255, 0.85); }
+.vc-head { font-weight: 700; line-height: 1.25; margin-top: 0.3em; max-height: 2.5em; overflow: hidden; }
+.vc-meta { color: #8c949e; font-size: 0.8em; margin-top: 0.15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vc-over { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 50; background-color: #000000; }
+.vc-stage { position: absolute; left: 0; top: 0; width: 100%; height: 88%; }
+.vc-player { width: 100%; height: 100%; border: 0; }
+.vc-overbar { position: absolute; left: 0; bottom: 0; width: 100%; height: 12%; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 0 1em; box-sizing: border-box; color: #ffffff; }
+.vc-overtitle { -webkit-flex: 1; flex: 1; font-size: 1.2em; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 1em; }
+.vc-close { border: 0; border-radius: 2em; padding: 0.6em 1.6em; font: inherit; font-size: 1.2em; font-weight: 700; color: #ffffff; background-color: #c8282b; cursor: pointer; }
+
+/* Ticker (render-ticker.js) */
+.cv-ticker { overflow: hidden; color: #fff; }
+.tk-track { position: absolute; left: 0; top: 0; height: 100%; white-space: nowrap; will-change: transform; }
+.tk-still { position: absolute; left: 0; right: 0; top: 0; padding: 0 1em; white-space: nowrap; overflow: hidden; color: rgba(255,255,255,0.6); }
+.tk-label { display: inline-block; vertical-align: middle; line-height: 1.6; margin: 0 0.6em 0 1.4em; padding: 0 0.55em; border-radius: 0.3em; background: #c8102e; font-weight: 700; font-size: 0.72em; letter-spacing: 0.06em; text-transform: uppercase; }
+.tk-item { display: inline-block; vertical-align: middle; margin: 0 1.1em; }
+.tk-game .tk-team { font-weight: 600; color: rgba(255,255,255,0.75); margin-right: 0.3em; }
+.tk-game .tk-score { font-weight: 700; margin-right: 0.8em; color: rgba(255,255,255,0.75); }
+.tk-game .tk-win { color: #fff; }
+.tk-in .tk-team, .tk-in .tk-score { color: #fff; }
+.tk-at { color: rgba(255,255,255,0.5); margin: 0 0.35em 0 0.05em; }
+.tk-when { color: rgba(255,255,255,0.6); font-size: 0.85em; }
+.tk-in .tk-when { color: #ffb4b4; }
+.tk-dot { color: #ff4040; margin-right: 0.4em; font-size: 0.7em; }
+.tk-mine { padding: 0 0.5em; border-radius: 0.3em; background: rgba(255,200,40,0.18); box-shadow: inset 0 0 0 0.08em rgba(255,200,40,0.7); }
+.tk-head { color: rgba(255,255,255,0.92); }
+.tk-head:after { content: "\2022"; margin-left: 2.2em; color: rgba(255,255,255,0.35); }

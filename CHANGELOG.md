@@ -1,5 +1,42 @@
 # Changelog
 
+## 2.17.0 (2026-12-12)
+
+- **Topics instead of feed addresses.** Headlines, Live TV, Video clips and
+  the Ticker can follow topics you tick (U.S. news, World, Sports, Science &
+  space, Technology, Business, Health, Entertainment, Food & cooking, Nature,
+  Home & DIY, Explainers); each topic brings its own headline feeds and video
+  channels. Add your local stations as channels yourself.
+
+- New **Live TV** widget: whatever the picked broadcasters are streaming live
+  on their own YouTube channels right now (24/7 news, NASA, ...), in YouTube's
+  own player, muted with captions until someone taps the sound on. Channel
+  buttons switch; "Nothing is live right now" when nothing is. A touch on the
+  picture keeps a TV view on screen (30 minutes by default) instead of
+  drifting back to the idle view mid-show.
+
+- New **Video clips** widget: the newest videos from the picked channels
+  (Shorts skipped, channels take turns so one busy channel can't fill the
+  row). Tap one to watch it big; it closes at the end or with Close.
+
+- New **Ticker** widget: scores and headlines scrolling along the bottom of a
+  view. NFL, NBA, WNBA, MLB, NHL, MLS and college football and basketball,
+  from ESPN's public scoreboards (no key): games on now, finals, what's coming
+  up with the time and TV channel. Your teams go first and are highlighted, or
+  are the only games shown. Light on small computers: the browser slides the
+  strip, not the page.
+
+- New **Web page** widget: another website on the screen (a calendar
+  service, a school portal), typically on its own view opened by a Button. It
+  stays loaded in the background, so going back is instant, and a touch inside
+  it keeps the view on screen. Sites that refuse to be shown inside another
+  page say so.
+
+- These four need a newer browser than the oldest frames (Chrome 80+);
+  Studio greys them out for screens that can't run them. Screens using them
+  talk to YouTube, ESPN or the chosen site directly; nothing else changes for
+  screens that don't.
+
 ## 2.16.0 (2026-12-10)
 
 - **Photos from a folder.** The Photo slideshow no longer needs Immich: put

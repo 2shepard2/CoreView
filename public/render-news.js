@@ -8,7 +8,8 @@
  *   no source answers   -> "Can't reach the news sources", grey, nothing else
  *   answers, but nothing new -> "No recent headlines"
  *
- * Data: stage.data.news from lib/news.js ({ feeds: { url: { ok, at, title, items } } }).
+ * Data: stage.data.news from lib/news.js ({ feeds: { url: { ok, at, title, items } } }),
+ * plus the feeds of any ticked topics (stage.data.topics, lib/topics.js).
  * Headlines are text only: a wall screen can't open links. ES5 only.
  */
 (function () {
@@ -33,7 +34,11 @@
 
     // Everything the picture depends on, as plain data.
     function read() {
-      var rows = props.feeds || [], d = stage.data.news, now = stage.now();
+      var rows = (props.feeds || []).slice(), d = stage.data.news, now = stage.now(), topics = stage.data.topics || {};
+      for (var t = 0; t < (props.topics || []).length; t++) {
+        var tp = topics[props.topics[t].topic];
+        for (var u = 0; tp && u < tp.feeds.length; u++) rows.push({ url: tp.feeds[u], label: '' });
+      }
       var out = { mode: 'items', rows: [], bad: 0, idx: 0, n: 0 };
       if (!rows.length) { out.mode = 'setup'; return out; }
       if (!d || !d.feeds) { out.mode = now - born < GRACE ? 'wait' : 'down'; return out; }
@@ -87,7 +92,7 @@
       box.style.fontSize = (props.size || 2.4) * stage.height / 100 + 'px';
       box.className = 'cv-widget nw-box' + (props.outline ? ' cv-outline' : '');
       if (props.title) note(box, 'nw-title cv-acc', props.title);
-      if (d.mode === 'setup') { if (stage.editing) note(box, 'nw-msg', 'Add news feeds in the widget settings'); return; }
+      if (d.mode === 'setup') { if (stage.editing) note(box, 'nw-msg', 'Add news feeds or topics in the widget settings'); return; }
       if (d.mode === 'wait') { note(box, 'nw-msg', 'Getting the news…'); return; }
       if (d.mode === 'down') { note(box, 'nw-msg nw-grey', "Can't reach the news sources"); return; }
       if (d.mode === 'empty') {

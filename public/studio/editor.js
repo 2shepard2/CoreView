@@ -441,8 +441,9 @@ export function openEditor(app, view, ctx, { onClose, refresh }) {
         input.addEventListener("input", () => onChange(input.value, true));
         break;
       }
+      case "url":
       case "text": {
-        input = h("input", { id, value });
+        input = h("input", f.kind === "url" ? { id, value, type: "url", placeholder: "https://" } : { id, value });
         input.addEventListener("input", () => onChange(input.value, true));
         break;
       }

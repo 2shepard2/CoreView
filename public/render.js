@@ -11,6 +11,7 @@
  *     now: function () { return ms; },         // UTC ms (server-corrected)
  *     tzOffsetMin: -420,                       // the house's offset from UTC
  *     editing: false,                          // placeholders, no slideshow timers, no taps
+ *     liveSites: true,                         // a real screen: Web page widgets load their site
  *     act: function (widgetId, action, args, cb) {...},  // interactive widgets (cb(err))
  *     personUrl: function (entity) {...},      // a person's picture
  *     frigateUrl: function (eventId, kind) {...} // snap | thumb | clip
@@ -443,6 +444,8 @@ var CVRender = (function () {
       // Map tiles through Studio: (layer, z, x, y, frame, period) -> URL
       tileUrl: opts.tileUrl || function () { return ''; },
       api: opts.api || function (method, path, body, cb) { cb(new Error('offline')); },
+      // Only real screens load websites (Web page widget); Studio draws a card.
+      liveSites: !!opts.liveSites,
       data: {}, views: {}, viewId: null, kids: false, pinLength: 0
     };
     var sheetEl = el('div', 'cv-sheet-wrap', root);
@@ -482,6 +485,10 @@ var CVRender = (function () {
 
     stage.setView = function (view) {
       stage.view = view;
+      // Holiday decorations stay off views that show a website: they'd cover its buttons.
+      var site = false;
+      for (var w = 0; view && w < (view.widgets || []).length; w++) if (view.widgets[w].type === 'webpage') site = true;
+      decoEl.style.display = site ? 'none' : '';
       if (!view) { for (var k in stage.widgets) remove(k); return; }
       measure();
       stageEl.style.backgroundColor = view.background || '#000000';
@@ -558,6 +565,8 @@ var CVRender = (function () {
       return Math.max(0, 1 - (new Date().getTime() - lastTouch) / ((v.idleSeconds || 60) * 1000));
     };
     function poke() { lastTouch = new Date().getTime(); }
+    // Widgets whose touches the page can't see (an embedded website) report them here.
+    stage.poke = poke;
     root.addEventListener('touchstart', poke, true);
     root.addEventListener('mousedown', poke, true);
     root.addEventListener('keydown', poke, true);

@@ -99,6 +99,9 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { EventEmitter } = require("node:events");
 const { createApp } = require("../server");
+const { createNews } = require("../lib/news");
+const { createScores } = require("../lib/scores");
+const { createLive } = require("../lib/live");
 
 // Fake clock for smoke scripts (Daybreak's sunrise/sunset scenes): POST
 // /dev/clock {"at": "<ISO time>"} moves the server's clock, and screens follow
@@ -295,6 +298,57 @@ function newsFeed(name, scene = "ok", now = Date.now()) {
   }
   return `<?xml version="1.0"?><rss version="2.0"><channel><title>${{ a: "Parker Falls Gazette", c: "Parker Falls Radio", d: "Elm Street School News", e: "Valley Gazette", f: "County Updates" }[name] || "Feed"}</title>${items.map((x) => `<item><title><![CDATA[${x.title}]]></title><link>http://news.example.invalid/${x.at}</link><pubDate>${new Date(x.at).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
 }
+// SCORES_SCENE fakes ESPN's scoreboards for the Ticker: "ok" (a Nuggets game on,
+// a final, games to come) or "down" (ESPN unreachable).
+function fakeScoreboard(scene = "ok") {
+  const T = (abbr, name, color, score, winner) => ({ team: { abbreviation: abbr, shortDisplayName: name, color }, score: String(score), winner });
+  const ev = (id, mins, state, detail, home, away, tv) => ({ id, date: new Date(Date.now() + mins * 60e3).toISOString(),
+    status: { type: { state, shortDetail: detail } }, competitions: [{ competitors: [{ homeAway: "home", ...home }, { homeAway: "away", ...away }], broadcasts: tv ? [{ names: [tv] }] : [] }] });
+  const boards = {
+    "basketball/nba": [
+      ev("1", -70, "in", "3rd 4:12", T("DEN", "Nuggets", "0e2240", 78, false), T("MIN", "Timberwolves", "266092", 71, false), "Altitude"),
+      ev("2", -60, "in", "Half", T("LAL", "Lakers", "552583", 55, false), T("BOS", "Celtics", "007a33", 58, false), "ABC"),
+      ev("3", -300, "post", "Final", T("MIA", "Heat", "98002e", 101, false), T("NY", "Knicks", "1d428a", 108, true), "ESPN"),
+      ev("4", 120, "pre", "", T("POR", "Trail Blazers", "e03a3e", 0, false), T("ATL", "Hawks", "c8102e", 0, false), "NBA TV")],
+    "football/nfl": [
+      ev("5", 1500, "pre", "", T("KC", "Chiefs", "e31837", 0, false), T("SF", "49ers", "aa0000", 0, false), "FOX"),
+      ev("6", -900, "post", "Final", T("NE", "Patriots", "002a5c", 9, false), T("MIN", "Vikings", "4f2683", 10, true), "Prime Video")]
+  };
+  return async (url) => {
+    if (scene === "down") throw new TypeError("fetch failed");
+    const k = Object.keys(boards).find((b) => url.includes(b));
+    return new Response(JSON.stringify({ events: k ? boards[k] : [] }));
+  };
+}
+
+// VIDEO_SCENE fakes YouTube for Live TV and Video clips (no internet needed):
+// ok (default: some channels live, every channel has recent videos and a Short),
+// none-live, all-down (YouTube doesn't answer). Topic headline feeds answer with
+// the Parker Falls Gazette. Video ids are made from the channel id.
+const TINY_JPEG = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAASACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDDooor2TzQooooAKKKKACiiigD/9k=", "base64");
+function fakeYouTube(scene = "ok") {
+  const vid = (cid, n) => cid.slice(2, 11) + "v" + n;
+  // Live: the first channel of each topic, alternating, so switching has somewhere to go.
+  const liveNow = (cid) => scene === "ok" && cid.charCodeAt(5) % 2 === 1;
+  return async (url) => {
+    const u = String(url);
+    if (scene === "all-down" && /youtube\.com|ytimg/.test(u)) return new Response("busy", { status: 503 });
+    let m;
+    if ((m = /youtube\.com\/channel\/(UC[\w-]{22})\/live$/.exec(u))) {
+      const html = liveNow(m[1])
+        ? `<html><head><link rel="canonical" href="https://www.youtube.com/watch?v=${vid(m[1], 0)}"><meta name="title" content="LIVE: Parker Falls channel ${m[1].slice(2, 6)}"></head><body>{"isLive":true}</body></html>`
+        : `<html><head><link rel="canonical" href="https://www.youtube.com/channel/${m[1]}"></head><body></body></html>`;
+      return new Response(html, { status: 200 });
+    }
+    if ((m = /feeds\/videos\.xml\?channel_id=(UC[\w-]{22})$/.exec(u))) {
+      const now = Date.now(), cid = m[1];
+      const entries = [1, 2, 3, 4].map((n) => `<entry><yt:videoId>${vid(cid, n)}</yt:videoId><title>Parker Falls video ${n} from ${cid.slice(2, 6)}: the long title of a clip that goes on and on</title><link rel="alternate" href="https://www.youtube.com/${n === 2 ? "shorts/" : "watch?v="}${vid(cid, n)}"/><published>${new Date(now - (n * 97 + cid.charCodeAt(4)) * 60000).toISOString()}</published></entry>`).join("");
+      return new Response(`<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom"><title>Channel ${cid.slice(2, 6)}</title>${entries}</feed>`, { status: 200 });
+    }
+    if (/i\.ytimg\.com/.test(u)) return new Response(TINY_JPEG, { status: 200, headers: { "content-type": "image/jpeg" } });
+    return new Response(newsFeed("a", "ok"), { status: 200 });
+  };
+}
 const haRest = http.createServer((req, res) => {
   let nf = /^\/dev\/feed\/([a-f])\.xml$/.exec(req.url);
   if (nf) {
@@ -390,7 +444,7 @@ haRest.on("listening", async () => {
     ...(photoSource ? {} : { IMMICH_URL: env.IMMICH_URL, IMMICH_KEY_FILE: env.IMMICH_KEY_FILE }),
     HA_URL: `http://127.0.0.1:${haRest.address().port}`, HA_TOKEN_FILE: path.join(dir, "ha_token"),
     AGENT_TOKEN_FILE: env.AGENT_TOKEN_FILE || path.join(dir, "agent_token"), SETUP_CODE_FILE: env.SETUP_CODE_FILE || path.join(dir, "setup_code")
-  }, { ...(env.STATION_SCENE !== "missing" && (env.STATION_SCENE || env.FIREWALL_STATE) ? { lab: { configured: () => true, refresh: async () => env.STATION_SCENE ? stationFixture(env.STATION_SCENE) : terrariumFixture(env.FIREWALL_STATE, env.TERRARIUM_SCENE || "calm") } } : {}), ...(photoSource ? { immich: photoSource } : {}), ...(env.MUSIC_SCENE ? { music: fakeMusic(env.MUSIC_SCENE) } : {}), hass, mqtt, ...(env.FRIGATE_URL ? {} : { overlays: { start() { return this; }, stop() {}, listCameras: async () => (demo ? demo.cameras : ["front_entry", "driveway"]).map((name) => ({ name, zones: name === "driveway" ? ["property"] : [] })), latestFrame: frame } }) }).start();
+  }, { ...(env.STATION_SCENE !== "missing" && (env.STATION_SCENE || env.FIREWALL_STATE) ? { lab: { configured: () => true, refresh: async () => env.STATION_SCENE ? stationFixture(env.STATION_SCENE) : terrariumFixture(env.FIREWALL_STATE, env.TERRARIUM_SCENE || "calm") } } : {}), ...(photoSource ? { immich: photoSource } : {}), ...(env.MUSIC_SCENE ? { music: fakeMusic(env.MUSIC_SCENE) } : {}), hass, mqtt, ...(env.SCORES_SCENE ? { scores: createScores({ fetchImpl: fakeScoreboard(env.SCORES_SCENE) }) } : {}), ...(env.VIDEO_SCENE ? (() => { const f = fakeYouTube(env.VIDEO_SCENE); return { news: createNews({ fetchImpl: f }), live: createLive({ fetchImpl: f }), thumbFetch: f }; })() : {}), ...(env.FRIGATE_URL ? {} : { overlays: { start() { return this; }, stop() {}, listCameras: async () => (demo ? demo.cameras : ["front_entry", "driveway"]).map((name) => ({ name, zones: name === "driveway" ? ["property"] : [] })), latestFrame: frame } }) }).start();
   const dp = Number(process.env.DISPLAY_PORT || 3296), ap = Number(process.env.ADMIN_PORT || 3297);
   const host = process.env.DEMO_HOST || "127.0.0.1";
   http.createServer(app.displayHandler).listen(dp, host);

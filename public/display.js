@@ -58,6 +58,7 @@
   function ensureStage() {
     if (stage) return stage;
     stage = CVRender.create(screenEl, {
+      liveSites: true,
       now: function () { return new Date().getTime() + skew; },
       tzOffsetMin: tzOffsetMin,
       photoUrl: function (id) { return 'api/photo/' + id; },

@@ -33,13 +33,15 @@ const seasons = require("./lib/seasons");
 const { createTiles } = require("./lib/tiles");
 const { createDrives } = require("./lib/drives");
 const { createNews } = require("./lib/news");
+const { createLive } = require("./lib/live");
+const { createScores } = require("./lib/scores");
 const { version: VERSION } = require("./package.json");
 const STARTED = Date.now();
 
 const PUBLIC = path.join(__dirname, "public");
 // The display page's code, hashed: a screen that sees a new value after
 // reconnecting (a deploy) reloads itself.
-const DISPLAY_FILES = ["display.html", "display.js", "display.css", "render.js", "render-household.js", "render-whiteboard.js", "render-lab.js", "render-aquarium.js", "render-sports.js", "render-news.js", "render-daybreak.js", "render-station.js", "render-media.js", "render-seasons.js", "render-maps.js", "render-ambient.js", "render-countdown.js", "render-music.js", "render.css"];
+const DISPLAY_FILES = ["display.html", "display.js", "display.css", "render.js", "render-household.js", "render-whiteboard.js", "render-lab.js", "render-aquarium.js", "render-sports.js", "render-news.js", "render-daybreak.js", "render-station.js", "render-media.js", "render-seasons.js", "render-maps.js", "render-ambient.js", "render-countdown.js", "render-music.js", "render-web.js", "render-video.js", "render-ticker.js", "render.css"];
 const CODE_VERSION = (() => {
   const h = crypto.createHash("sha256");
   for (const f of DISPLAY_FILES) { try { h.update(fs.readFileSync(path.join(PUBLIC, f))); } catch (_e) { /* missing in tests */ } }
@@ -246,11 +248,13 @@ function createApp(env = process.env, deps = {}) {
   const tiles = deps.tiles || createTiles({ tomtomKey, log });
   const drives = deps.drives || createDrives({ key: tomtomKey, states: () => (hass ? hass.states : {}), log });
   const news = deps.news || createNews({ log });
-  const household = deps.household || createHousehold({ hass: () => hass, frigateUrl: () => conn.get("frigate").url, log, lab, jellyfin, drives, news });
+  const live = deps.live || createLive({ log });
+  const scores = deps.scores || createScores({ log });
+  const household = deps.household || createHousehold({ hass: () => hass, frigateUrl: () => conn.get("frigate").url, log, lab, jellyfin, drives, news, live, scores });
   function allNeeds() {
     const views = [];
     for (const v of Object.values(store.data.views)) views.push(v.published, v.draft);
-    const merged = { calendars: new Map(), todos: new Set(), forecasts: new Set(), cameras: {}, attrs: new Set(), gas: new Set(), sports: new Set(), lab: false, jellyfin: false, drives: new Set(), news: new Set() };
+    const merged = { calendars: new Map(), todos: new Set(), forecasts: new Set(), cameras: {}, attrs: new Set(), gas: new Set(), sports: new Set(), lab: false, jellyfin: false, drives: new Set(), news: new Set(), live: new Set(), scores: new Set() };
     for (const v of views) {
       const n = viewNeeds(v);
       for (const c of n.calendars) merged.calendars.set(c.entity, merged.calendars.get(c.entity) || c.birthdays);
@@ -261,6 +265,8 @@ function createApp(env = process.env, deps = {}) {
       if (n.data.includes("jellyfin")) merged.jellyfin = true;
       for (const d of n.drives) merged.drives.add(d);
       for (const u of n.news) merged.news.add(u);
+      for (const c of n.live) merged.live.add(c);
+      for (const l of n.scores) merged.scores.add(l);
       for (const w of (v && v.widgets) || []) {
         if (w.type === "entity" && w.props.attribute) merged.attrs.add(w.props.attribute);
         if (w.type === "sports") for (const r of w.props.teams || []) if (r.entity) merged.sports.add(r.entity);
@@ -275,7 +281,7 @@ function createApp(env = process.env, deps = {}) {
     gasSensors = n.gas;
     sportsSensors = n.sports;
     household.sync({ calendars: [...n.calendars].map(([entity, birthdays]) => ({ entity, birthdays })),
-      todos: [...n.todos], forecasts: [...n.forecasts], cameras: n.cameras, lab: n.lab, jellyfin: n.jellyfin, drives: [...n.drives].sort(), news: [...n.news].sort() });
+      todos: [...n.todos], forecasts: [...n.forecasts], cameras: n.cameras, lab: n.lab, jellyfin: n.jellyfin, drives: [...n.drives].sort(), news: [...n.news].sort(), live: [...n.live].sort(), scores: [...n.scores].sort() });
   }
   household.on("change", (keys) => {
     const snap = household.snapshot(keys);
@@ -852,6 +858,8 @@ function createApp(env = process.env, deps = {}) {
     req.on("close", () => clearInterval(ping));
   }
   const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+  // Screens may also show websites a grown-up picked in Studio (the Web page widget).
+  const DISPLAY_CSP = CSP + "; frame-src https: http:";
 
   async function pipeUpstream(res, upstream, cacheSecs) {
     if (!upstream || (!upstream.ok && upstream.status !== 206)) return send(res, 404, { error: "Not found" });
@@ -914,14 +922,36 @@ function createApp(env = process.env, deps = {}) {
     return send(res, 200, img.body, { "Content-Type": img.type, "Cache-Control": "private, max-age=86400" });
   }
 
+  // YouTube thumbnails for Video clips and Live TV: only videos the feeds listed
+  // (never an id a screen makes up), kept for a day.
+  const thumbs = new Map(), thumbFetch = deps.thumbFetch || fetch;
+  function knownVideo(id) {
+    const s = household.snapshot(["news", "live"]);
+    for (const f of Object.values((s.news && s.news.feeds) || {})) for (const it of f.items || []) if (it.video === id) return true;
+    for (const c of Object.values((s.live && s.live.channels) || {})) if (c.video === id) return true;
+    return false;
+  }
+  async function videoThumb(res, id) {
+    let hit = thumbs.get(id);
+    if (!hit || Date.now() - hit.at > 86400e3) {
+      if (!knownVideo(id)) return send(res, 404, { error: "Not found" });
+      const r = await thumbFetch(`https://i.ytimg.com/vi/${id}/mqdefault.jpg`, { signal: AbortSignal.timeout(10e3) }).catch(() => null);
+      if (!r || !r.ok) return send(res, 404, { error: "Not found" });
+      hit = { at: Date.now(), body: Buffer.from(await r.arrayBuffer()) };
+      thumbs.set(id, hit);
+      if (thumbs.size > 300) thumbs.delete(thumbs.keys().next().value);
+    }
+    return send(res, 200, hit.body, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
+  }
+
   // ---------- display listener ----------
   async function display(req, res) {
     const url = new URL(req.url, "http://display");
     const p = url.pathname;
     try {
       if (req.method === "GET" && p === "/health") return send(res, 200, { ok: true });
-      if (req.method === "GET" && (p === "/" || p === "/index.html")) return serveFile(res, path.join(PUBLIC, "display.html"), CSP);
-      if (req.method === "GET" && ["/display.js", "/display.css", "/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-sports.js", "/render-news.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render.css"].includes(p)) {
+      if (req.method === "GET" && (p === "/" || p === "/index.html")) return serveFile(res, path.join(PUBLIC, "display.html"), DISPLAY_CSP);
+      if (req.method === "GET" && ["/display.js", "/display.css", "/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-sports.js", "/render-news.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render-web.js", "/render-video.js", "/render-ticker.js", "/render.css"].includes(p)) {
         return serveFile(res, path.join(PUBLIC, p.slice(1)));
       }
       if (req.method === "GET" && FONT_FILES.includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
@@ -1012,6 +1042,10 @@ function createApp(env = process.env, deps = {}) {
         if (!needs.music) return send(res, 403, { error: "Not on this screen" });
         return await musicRoute(req, res, url, mm[1], mm[2], dev, needs.music === "request");
       }
+      if (req.method === "GET" && (mm = /^\/api\/video\/([A-Za-z0-9_-]{11})\.jpg$/.exec(p))) {
+        if (!needs.data.includes("news") && !needs.data.includes("live")) return send(res, 403, { error: "Not on this screen" });
+        return videoThumb(res, mm[1]);
+      }
       if (req.method === "GET" && (mm = /^\/api\/jellyfin\/([0-9a-f]{32})\/(poster|backdrop)$/.exec(p))) {
         if (!needs.data.includes("jellyfin")) return send(res, 403, { error: "Not on this screen" });
         return jellyfinImage(res, mm[1], mm[2]);
@@ -1077,7 +1111,7 @@ function createApp(env = process.env, deps = {}) {
     try {
       if (req.method === "GET" && p === "/health") return send(res, 200, { ok: true });
       if (req.method === "GET" && (p === "/" || p === "/index.html")) return serveFile(res, path.join(PUBLIC, "studio", "index.html"), CSP);
-      if (req.method === "GET" && ["/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-sports.js", "/render-news.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render.css", "/scoreboard.js", "/minimatrix.js"].includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
+      if (req.method === "GET" && ["/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-sports.js", "/render-news.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render-web.js", "/render-video.js", "/render-ticker.js", "/render.css", "/scoreboard.js", "/minimatrix.js"].includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
       if (req.method === "GET" && FONT_FILES.includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
       if (req.method === "GET" && p.startsWith("/studio/")) return serveFile(res, path.normalize(path.join(PUBLIC, p)));
 
@@ -1347,7 +1381,7 @@ function createApp(env = process.env, deps = {}) {
       }
       if (req.method === "GET" && p === "/api/household") {
         syncHousehold();
-        const keys = String(url.searchParams.get("keys") || "").split(",").filter((k) => /^(cal|todo|fc):[a-z_]+\.[a-z0-9_]+$|^cams$|^lab$|^jellyfin$|^drives$|^news$/.test(k)).slice(0, 50);
+        const keys = String(url.searchParams.get("keys") || "").split(",").filter((k) => /^(cal|todo|fc):[a-z_]+\.[a-z0-9_]+$|^cams$|^lab$|^jellyfin$|^drives$|^news$|^live$|^topics$|^scores$/.test(k)).slice(0, 50);
         return send(res, 200, { data: household.snapshot(keys) });
       }
       if (req.method === "GET" && (m = /^\/api\/person\/(person\.[a-z0-9_]+)$/.exec(p))) return personPicture(res, m[1]);
@@ -1355,6 +1389,7 @@ function createApp(env = process.env, deps = {}) {
         return frigateMedia(req, res, m[1], m[2], new Set(Object.keys(allNeeds().cameras)));
       }
       if (req.method === "GET" && (m = /^\/api\/jellyfin\/([0-9a-f]{32})\/(poster|backdrop)$/.exec(p))) return jellyfinImage(res, m[1], m[2]);
+      if (req.method === "GET" && (m = /^\/api\/video\/([A-Za-z0-9_-]{11})\.jpg$/.exec(p))) return videoThumb(res, m[1]);
       if (req.method === "GET" && (m = TILE_RE.exec(p))) return mapTile(res, m, url);
       if (req.method === "GET" && p === "/api/frigate/cameras") {
         if (!conn.get("frigate").url) throw err(503, "Frigate isn't configured");

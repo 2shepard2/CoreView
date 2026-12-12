@@ -97,7 +97,11 @@ Station, Daybreak and more.
 | Music player | your own music library (Navidrome) played on the screen, with search, playlists and "Ask for a song" requests that download by themselves (Soulbeet, optional) |
 | Daybreak | a quiet landscape that keeps the time of day: the sun and moon rise and set at the real times at home, with the weather and today's high and low |
 | Team scores | your teams' next game, live score and final, from Home Assistant Team Tracker sensors: a list, or one big card |
-| Headlines | news from the RSS or Atom feeds you choose, as a list or a rotating ticker |
+| Headlines | news from the RSS or Atom feeds you choose, or topics you tick, as a list or a rotating ticker |
+| Web page | another website on the screen, like a calendar service you already use; kept loaded in the background so it opens instantly (newer browsers) |
+| Live TV | free live news, space and sports-news streams from broadcasters' own YouTube channels, with channel buttons and captions (newer browsers) |
+| Video clips | the latest videos from the channels of the topics you tick; tap one to watch it big (newer browsers) |
+| Ticker | scores and headlines scrolling along the bottom, like a sports channel: games on now, finals, what's next and on which channel, your teams first |
 
 **Camera pop-up**: when Frigate sees a person on cameras you pick (optionally
 only in certain zones and hours), chosen screens pop up that camera's live view

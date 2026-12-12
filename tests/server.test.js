@@ -66,9 +66,13 @@ test("a starter view exists from the first start", async () => {
   } finally { s.close(); }
 });
 
-test("every widget runs on Chrome 44 today", () => {
-  for (const w of Object.values(WIDGETS)) assert.ok(w.minChrome <= 44);
+test("every widget runs on Chrome 44, except the YouTube players", () => {
+  const modern = ["livetv", "clips"];
+  for (const [type, w] of Object.entries(WIDGETS)) assert.ok(modern.includes(type) ? w.minChrome > 44 : w.minChrome <= 44, type);
   assert.deepEqual(unsupportedFor(blankView(), 44), []);
+  const tv = { widgets: [{ id: "tv", type: "livetv", props: {} }] };
+  assert.deepEqual(unsupportedFor(tv, 44), [{ id: "tv", type: "livetv", needs: 80 }]);
+  assert.deepEqual(unsupportedFor(tv, 120), []);
 });
 
 test("user agent parsing", () => {

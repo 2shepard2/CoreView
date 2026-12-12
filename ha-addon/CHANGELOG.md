@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.17.0
+
+- Live TV, Video clips, Ticker (scores and headlines) and Web page widgets,
+  and topics for Headlines. See the main CHANGELOG.
+
 ## 2.16.0
 
 - Photos from a folder: the add-on maps Home Assistant's media folder and
