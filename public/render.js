@@ -548,7 +548,10 @@ var CVRender = (function () {
       stage.viewId = id;
       stage.setView(stage.views[id] || null);
     };
+    // "main": the view the screen was given (so one Calendar view can serve any dashboard).
+    function target(id) { return id === 'main' ? stage.mainId : id; }
     stage.goView = function (id) {
+      id = target(id);
       if (stage.editing || !stage.views[id] || id === stage.viewId) return;
       stage.closeSheet();
       stage.viewId = id;
@@ -563,7 +566,7 @@ var CVRender = (function () {
     // Share of the idle time left (1 = just touched), or -1 without an idle view.
     stage.idleLeft = function () {
       var v = stage.view;
-      if (!v || !v.idleView || !stage.views[v.idleView]) return -1;
+      if (!v || !v.idleView || !stage.views[target(v.idleView)] || target(v.idleView) === stage.viewId) return -1;
       return Math.max(0, 1 - (new Date().getTime() - lastTouch) / ((v.idleSeconds || 60) * 1000));
     };
     function poke() { lastTouch = new Date().getTime(); }
@@ -638,8 +641,8 @@ var CVRender = (function () {
       for (id in stage.views) if (id !== stage.viewId) order.push(id);
       for (j = 0; j < order.length; j++) {
         v = stage.views[order[j]];
-        if (!v || !v.wakeView || !stage.views[v.wakeView]) continue;
-        for (var k = 0; k < (v.wakeOn || []).length; k++) if (v.wakeOn[k].entity === entity) return v.wakeView;
+        if (!v || !v.wakeView || !stage.views[target(v.wakeView)]) continue;
+        for (var k = 0; k < (v.wakeOn || []).length; k++) if (v.wakeOn[k].entity === entity) return target(v.wakeView);
       }
       return null;
     }

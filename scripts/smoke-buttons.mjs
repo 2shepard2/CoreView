@@ -100,6 +100,31 @@ try {
     await display.click(".hh-soft >> text=Calendar");
     await display.waitForSelector("text=OTHER VIEW", { timeout: 5000 });
   });
+  // One shared view whose idle return and Home button say "the screen's main view".
+  await scene("02-main-link", "ok", PILLS.slice(0, 1), async ({ display, view, api }) => {
+    const mk = async (name, widgets, extra = {}) => {
+      const v = await api("POST", "/api/views", { name, aspect: { w: 1920, h: 1080 } });
+      await api("PUT", `/api/views/${v.id}/draft`, { draft: { ...v.draft, ...extra, widgets } });
+      await api("POST", `/api/views/${v.id}/publish`);
+      return v;
+    };
+    const shared = await mk("Shared", [{ id: "t", type: "text", x: 10, y: 10, w: 50, h: 20, props: { text: "SHARED VIEW" } },
+      { id: "home", type: "button", x: 70, y: 5, w: 20, h: 10, props: { action: "view", view: "main", label: "Home", look: "soft", tone: "silver", glyph: "home", confirm: false, size: 3 } }], { idleView: "main", idleSeconds: 8 });
+    const pill = (label) => [{ id: "go", type: "button", x: 40, y: 40, w: 22, h: 10, props: { action: "view", view: shared.id, label, look: "soft", glyph: "calendar", confirm: false, size: 3 } },
+      { id: "t", type: "text", x: 10, y: 10, w: 50, h: 20, props: { text: label.toUpperCase() + " DASH" } }];
+    const second = await mk("Second", pill("Beta"));
+    await api("PUT", `/api/views/${view.id}/draft`, { draft: { ...view.draft, widgets: pill("Alpha") } });
+    await api("POST", `/api/views/${view.id}/publish`);
+    await pause(3000);
+    await display.click(".hh-soft >> text=Alpha"); await display.waitForSelector("text=SHARED VIEW");
+    await display.click(".hh-soft >> text=Home"); await display.waitForSelector("text=ALPHA DASH", { timeout: 5000 });
+    // The same shared view, reached from another dashboard, drifts back to that one.
+    const st = await api("GET", "/api/state");
+    await api("PATCH", `/api/screens/${st.screens[0].id}`, { viewId: second.id });
+    await display.waitForSelector("text=BETA DASH", { timeout: 10000 });
+    await display.click(".hh-soft >> text=Beta"); await display.waitForSelector("text=SHARED VIEW");
+    await display.waitForSelector("text=BETA DASH", { timeout: 15000 });
+  });
   if (errors.length) throw new Error("console errors:\n" + errors.join("\n"));
   console.log("Buttons smoke passed, console errors: 0:", out);
 } finally {

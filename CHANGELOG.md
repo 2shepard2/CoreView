@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.17.2 (2026-12-12)
+
+- **"The screen's main view" as a link.** An idle return, a door-opens switch
+  or a Go-to-view button can now point at whichever view the screen was
+  given. One Calendar or TV view then serves every dashboard: pick a
+  different main view for the screen and they come back to it.
+
 ## 2.17.1 (2026-12-12)
 
 - **Soft pill buttons.** A new Button look: a rounded pill in warm gold or

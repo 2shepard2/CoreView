@@ -459,6 +459,7 @@ export function openEditor(app, view, ctx, { onClose, refresh }) {
       }
       case "view": {
         input = h("select", { id, onchange: (e) => onChange(e.target.value) }, [h("option", { value: "" }, "— none —"),
+          h("option", { value: "main", selected: value === "main" }, "The screen's main view (whichever it shows)"),
           ...ctx.state.views.filter((v) => v.id !== view.id).map((v) => h("option", { value: v.id, selected: v.id === value }, v.name))]);
         break;
       }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.17.2
+
+- Links can point at "the screen's main view", so one Calendar or TV view
+  serves every dashboard. See the main CHANGELOG.
+
 ## 2.17.1
 
 - Soft pill buttons (gold or silver, with a line icon), and a screen moved to
