@@ -1262,3 +1262,15 @@ canvas.wb-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100
 .tk-mine { padding: 0 0.5em; border-radius: 0.3em; background: rgba(255,200,40,0.18); box-shadow: inset 0 0 0 0.08em rgba(255,200,40,0.7); }
 .tk-head { color: rgba(255,255,255,0.92); }
 .tk-head:after { content: "\2022"; margin-left: 2.2em; color: rgba(255,255,255,0.35); }
+
+/* soft pills (Button widget, look "soft"): centered, filling the box */
+.hh-soft { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+  width: 100%; height: 100%; box-sizing: border-box; padding: 0 1em; border-radius: 999px; white-space: nowrap; cursor: pointer;
+  font-family: Nunito, Roboto, Arial, sans-serif; font-weight: 800; font-size: 1.125em;
+  -webkit-transition: -webkit-transform 0.12s; transition: transform 0.12s; }
+.hh-soft:active { -webkit-transform: scale(0.97); transform: scale(0.97); }
+.hh-soft-gold { color: #2a1a05; background-color: #eeb85f; background-image: -webkit-linear-gradient(top, #f7d08a, #e9a944); background-image: linear-gradient(180deg, #f7d08a, #e9a944);
+  box-shadow: 0 0.2em 0.6em rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.5); }
+.hh-soft-silver { color: #121820; background-color: #d8dee7; background-image: -webkit-linear-gradient(top, #e8edf4, #c9d2de); background-image: linear-gradient(180deg, #e8edf4, #c9d2de);
+  box-shadow: 0 0.25em 0.75em rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.7); }
+.hh-soft-glyph { width: 1.2em; height: 1.2em; margin-right: 0.45em; -webkit-flex: none; flex: none; }

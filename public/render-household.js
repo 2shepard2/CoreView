@@ -511,6 +511,30 @@
   }
 
   // ---------- button ----------
+  // Line icons for the soft pill (24x24, drawn with the text colour).
+  var GLYPHS = {
+    calendar: ['M6 5h12a2.5 2.5 0 0 1 2.5 2.5v10.5a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5V7.5A2.5 2.5 0 0 1 6 5z', 'M3.5 10h17', 'M8 3v4', 'M16 3v4', 'M8.5 14.5h.01', 'M12 14.5h.01', 'M15.5 14.5h.01'],
+    tv: ['M5 6h14a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5v-8A2.5 2.5 0 0 1 5 6z', 'M8.5 2.5L12 6l3.5-3.5', 'M10.5 10.2v5.6l4.6-2.8z'],
+    home: ['M3.5 11L12 4l8.5 7', 'M6 9.5V20h12V9.5', 'M10 20v-5h4v5'],
+    back: ['M15 5l-7 7 7 7'],
+    photos: ['M6 4.5h12a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5V7A2.5 2.5 0 0 1 6 4.5z', 'M3.5 16l5-5 4 4 3-3 5 5', 'M15.5 9h.01'],
+    music: ['M9 18V5l11-2v13', 'M9 18a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0z', 'M20 16a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0z'],
+    list: ['M9 6h11', 'M9 12h11', 'M9 18h11', 'M4.5 6h.01', 'M4.5 12h.01', 'M4.5 18h.01'],
+    star: ['M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z']
+  };
+  function glyph(parent, name) {
+    var d = GLYPHS[name], NS = 'http://www.w3.org/2000/svg';
+    if (!d) return;
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'hh-soft-glyph');
+    for (var i = 0; i < d.length; i++) {
+      var p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', d[i]); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor');
+      p.setAttribute('stroke-width', '1.9'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(p);
+    }
+    parent.appendChild(svg);
+  }
   var VACUUM = { docked: 'Docked', cleaning: 'Cleaning…', returning: 'Heading home', paused: 'Paused', idle: 'Idle', error: 'Needs help' };
   function buttonWidget(box, stage, id) {
     var root = el('div', 'hh-tile', box), props = {}, ringTimer = null;
@@ -520,7 +544,11 @@
       clear(root);
       var kidsOn = props.action === 'kids' && stage.kids;
       var light = props.look === 'pill-light' && !kidsOn;
-      root.className = 'hh-pillbox ' + (light ? 'hh-pill-light' : 'hh-pill-dark');
+      // Soft: centered and filling the box, warm gold or silver, an optional line icon.
+      if (props.look === 'soft') {
+        root.className = 'hh-soft ' + (kidsOn || props.tone === 'silver' ? 'hh-soft-silver' : 'hh-soft-gold');
+        glyph(root, props.glyph);
+      } else root.className = 'hh-pillbox ' + (light ? 'hh-pill-light' : 'hh-pill-dark');
       if (props.ring) {
         var svg = document.createElementNS(NS, 'svg'), bg = document.createElementNS(NS, 'circle'), fg = document.createElementNS(NS, 'circle'), ph = document.createElementNS(NS, 'path');
         svg.setAttribute('viewBox', '0 0 40 40'); svg.setAttribute('class', 'hh-pillring');
@@ -536,7 +564,7 @@
         tickRing();
         if (!ringTimer && !stage.editing) ringTimer = setInterval(tickRing, 250);
       }
-      root.appendChild(document.createTextNode(kidsOn ? props.labelOn || props.label : (props.icon && props.action !== 'view' ? props.icon + ' ' : '') + (props.label || '')));
+      root.appendChild(document.createTextNode(kidsOn ? props.labelOn || props.label : (props.icon && props.action !== 'view' && props.look !== 'soft' ? props.icon + ' ' : '') + (props.label || '')));
     }
     function say(msg) { if (U.wbToast) U.wbToast(stage).show(msg); else stage.toast(msg); }
     function pillTap() {
@@ -566,7 +594,7 @@
       return s.state === 'on' ? 'Running…' : 'Ready';
     }
     function render() {
-      if (props.look === 'pill' || props.look === 'pill-light' || props.action === 'view' || props.action === 'kids') return pill();
+      if (props.look === 'pill' || props.look === 'pill-light' || props.look === 'soft' || props.action === 'view' || props.action === 'kids') return pill();
       root.className = 'hh-tile';
       clear(root);
       var s = U.stateOf(stage, props.entity);
@@ -601,7 +629,12 @@
       btn(r2, props.action === 'toggle' ? (s && s.state === 'on' ? 'Turn off' : 'Turn on') : 'Go', 'hh-pri', function () { run('press', okText); });
     });
     return {
-      update: function (pr) { props = pr; size(box, props, stage); render(); },
+      update: function (pr) {
+        props = pr; size(box, props, stage);
+        // The soft pill is the whole button: no card behind it.
+        if (props.look === 'soft') { box.style.backgroundColor = 'transparent'; box.style.padding = '0'; }
+        render();
+      },
       states: render, kids: render,
       destroy: function () { if (ringTimer) clearInterval(ringTimer); }
     };

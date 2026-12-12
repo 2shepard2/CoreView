@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.17.1
+
+- Soft pill buttons (gold or silver, with a line icon), and a screen moved to
+  a view from Studio gets its full idle time. See the main CHANGELOG.
+
 ## 2.17.0
 
 - Live TV, Video clips, Ticker (scores and headlines) and Web page widgets,

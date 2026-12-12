@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.17.1 (2026-12-12)
+
+- **Soft pill buttons.** A new Button look: a rounded pill in warm gold or
+  silver that fills its space, centered, with an optional line icon
+  (calendar, TV, home, back, photos, music, list, star). Made for "open the
+  calendar" / "watch TV" buttons on a kitchen dashboard.
+- Moving a screen to a view from Studio now gives it that view's full idle
+  time; before, a view with an idle return could leave within seconds.
+
 ## 2.17.0 (2026-12-12)
 
 - **Topics instead of feed addresses.** Headlines, Live TV, Video clips and

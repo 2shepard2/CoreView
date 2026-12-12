@@ -543,6 +543,8 @@ var CVRender = (function () {
       var keep = mainId === stage.mainId && stage.viewId && stage.views[stage.viewId];
       var id = keep ? stage.viewId : mainId;
       stage.mainId = mainId;
+      // A screen moved to another view (from Studio) gets the full idle time there.
+      if (!keep) lastTouch = new Date().getTime();
       stage.viewId = id;
       stage.setView(stage.views[id] || null);
     };

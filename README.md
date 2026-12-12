@@ -82,7 +82,7 @@ Station, Daybreak and more.
 | Who's home | people with their pictures, home or away |
 | To-do list, Kids' chores | Home Assistant to-do lists; tap to tick things off |
 | Time since | "the dogs went out 1h ago", with a reminder ring and a button |
-| Button | run a script, start the vacuum, toggle something, switch views, or turn on Grandkids mode |
+| Button | run a script, start the vacuum, toggle something, switch views, or turn on Grandkids mode; as a status tile, a small pill, or a centered gold or silver "soft pill" with a line icon |
 | Who came by | recent Frigate events (snapshots and clips) |
 | Card | a see-through panel to group widgets |
 | Whiteboard calendar, Sticky note, Drawing board, Drawing preview | a big-print marker calendar, today's note, and a drawing board with a Play page for the grandkids (made for a grandparent's touch frame) |
