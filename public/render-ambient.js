@@ -29,14 +29,20 @@
 
   function ambientWidget(box, stage) {
     var props = {}, canvas = el('canvas', 'cv-ambient-canvas', box), ctx = canvas.getContext('2d');
-    var raf = null, last = 0, t0 = new Date().getTime(), W = 0, H = 0, stars = [], blobs = [];
+    var raf = null, last = 0, t0 = new Date().getTime(), W = 0, H = 0, stars = [], blobs = [], boxW = 0, boxH = 0;
 
+    // The canvas follows the box. A view whose first widget is this one can
+    // draw before the page is laid out (box 0 wide); it was then sized 1x1 and
+    // stretched over the screen: one pixel, almost always black. draw() calls
+    // this again until the box has a real size, and after any resize.
     function size() {
-      var bw = box.clientWidth || 1, bh = box.clientHeight || 1;
+      var bw = box.clientWidth, bh = box.clientHeight;
+      boxW = bw; boxH = bh;
+      if (!bw || !bh) { bw = 1; bh = 1; }
       W = Math.min(480, bw); H = Math.max(1, Math.round(W * bh / bw));
       canvas.width = W; canvas.height = H;
       stars = []; blobs = [];
-      for (var i = 0; i < 140; i++) stars.push({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random() });
+      for (var i = 0; i < 180; i++) stars.push({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random() });
       for (var j = 0; j < 7; j++) blobs.push({ x: Math.random(), p: Math.random() * 6.28, s: 0.2 + Math.random() * 0.25, r: 0.18 + Math.random() * 0.16, c: j });
     }
 
@@ -88,13 +94,17 @@
         if (s.z <= 0.02) { s.x = Math.random() * 2 - 1; s.y = Math.random() * 2 - 1; s.z = 1; }
         var px = cx + s.x / s.z * cx * 0.6, py = cy + s.y / s.z * cy * 0.6;
         if (px < 0 || px > W || py < 0 || py > H) { s.z = 0; continue; }
-        var sz = (1 - s.z) * 2.2 + 0.3;
-        ctx.fillStyle = i % 9 === 0 ? pal[i % pal.length] : 'rgba(235,240,255,' + (1 - s.z) + ')';
+        var sz = (1 - s.z) * 2.4 + 0.7, a = 0.25 + 0.75 * (1 - s.z);
+        ctx.fillStyle = i % 9 === 0 ? rgba(pal[i % pal.length], a) : 'rgba(235,240,255,' + a + ')';
         ctx.fillRect(px, py, sz, sz);
       }
     }
 
     function draw(now) {
+      if (box.clientWidth !== boxW || box.clientHeight !== boxH) {
+        size();
+        if (props.style === 'stars') { ctx.fillStyle = '#020308'; ctx.fillRect(0, 0, W, H); }
+      }
       var dt = last ? Math.min(100, now - last) : 16;
       last = now;
       var t = (new Date().getTime() - t0) / 1000 * ((props.speed || 5) / 5);

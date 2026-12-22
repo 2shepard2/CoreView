@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.17.3
+
+- Fixes the Drifting stars screensaver showing a black screen, and "+ Add
+  topic" opening the entity picker. See the main CHANGELOG.
+
 ## 2.17.2
 
 - Links can point at "the screen's main view", so one Calendar or TV view

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.17.3 (2026-12-21)
+
+- **Fix: the Drifting stars screensaver showed a black screen.** When a view
+  opened on the Ambient widget, its canvas was sized before the page was laid
+  out and came out 1x1 pixel, stretched over the screen. It now follows its
+  box. Stars are also a little larger and brighter, so the far ones show on a
+  big screen.
+- **Fix: "+ Add topic" (and feeds, channels) opened the Home Assistant entity
+  picker.** Lists that aren't about Home Assistant now add a row to fill in;
+  a new topic starts on the next one not chosen yet. Lists that need an entity
+  or camera still ask for it first.
+
 ## 2.17.2 (2026-12-12)
 
 - **"The screen's main view" as a link.** An idle return, a door-opens switch

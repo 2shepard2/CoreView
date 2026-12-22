@@ -468,8 +468,9 @@ export function openEditor(app, view, ctx, { onClose, refresh }) {
         break;
       }
       case "rows": {
-        // A list of small forms (calendars, people, kids, cameras). A row is
-        // only added once its main field is picked: the server drops blank rows.
+        // A list of small forms (calendars, people, kids, cameras). A row
+        // that needs an entity or camera is only added once that is picked: the
+        // server drops rows without one.
         const rows = Array.isArray(value) ? value : [];
         const main = f.fields[0];
         const blank = () => { const r = {}; for (const sf of f.fields) r[sf.key] = sf.default; return r; };
@@ -483,8 +484,14 @@ export function openEditor(app, view, ctx, { onClose, refresh }) {
           ])
         ]));
         const add = () => {
-          const done = (v) => { const r = blank(); r[main.key] = v; rows.push(r); save(); };
-          if (main.kind === "camera") pickCamera(done); else pickEntity(main.domain, done);
+          // Ask first only for what the server needs to keep the row; topics,
+          // feeds and channels are filled in on the new row itself.
+          const ask = ["entity", "camera"].includes(main.kind) ? main : f.fields.find((sf) => !sf.optional && ["entity", "camera"].includes(sf.kind));
+          const row = (key, v) => { const r = blank(); if (key) r[key] = v; rows.push(r); save(); };
+          if (ask) return ask.kind === "camera" ? pickCamera((v) => row(ask.key, v)) : pickEntity(ask.domain, (v) => row(ask.key, v));
+          if (main.kind !== "select") return row();
+          const unused = main.options.find(([v]) => !rows.some((r) => r[main.key] === v));
+          row(main.key, unused ? unused[0] : main.default);
         };
         input = h("div.rows", {}, [...cards, rows.length < (f.max || 10) ? h("button.btn.wide", { onclick: add }, `+ Add ${main.label.toLowerCase()}`) : null]);
         break;
