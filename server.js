@@ -17,6 +17,7 @@ const { cleanView, blankView, viewNeeds, viewLinks, viewLinkDetails, unsupported
 const { createBoards } = require("./lib/boards");
 const { createLab } = require("./lib/lab");
 const { createJellyfin } = require("./lib/jellyfin");
+const { createMusicFeed } = require("./lib/music-feed");
 const { createMusic } = require("./lib/music");
 const { createImmich } = require("./lib/immich");
 const { createFolderPhotos } = require("./lib/folder-photos");
@@ -41,7 +42,7 @@ const STARTED = Date.now();
 const PUBLIC = path.join(__dirname, "public");
 // The display page's code, hashed: a screen that sees a new value after
 // reconnecting (a deploy) reloads itself.
-const DISPLAY_FILES = ["display.html", "display.js", "display.css", "render.js", "render-household.js", "render-whiteboard.js", "render-lab.js", "render-aquarium.js", "render-sports.js", "render-news.js", "render-daybreak.js", "render-station.js", "render-media.js", "render-seasons.js", "render-maps.js", "render-ambient.js", "render-countdown.js", "render-music.js", "render-web.js", "render-video.js", "render-ticker.js", "render.css"];
+const DISPLAY_FILES = ["display.html", "display.js", "display.css", "render.js", "render-household.js", "render-whiteboard.js", "render-lab.js", "render-aquarium.js", "render-sports.js", "render-news.js", "render-daybreak.js", "render-station.js", "render-media.js", "render-seasons.js", "render-maps.js", "render-ambient.js", "render-countdown.js", "render-music.js", "render-visualizer.js", "render-web.js", "render-video.js", "render-ticker.js", "render.css"];
 const CODE_VERSION = (() => {
   const h = crypto.createHash("sha256");
   for (const f of DISPLAY_FILES) { try { h.update(fs.readFileSync(path.join(PUBLIC, f))); } catch (_e) { /* missing in tests */ } }
@@ -295,6 +296,15 @@ function createApp(env = process.env, deps = {}) {
     toAdmins("data", snap);
   });
 
+  // Live music data for the Music visualizer: straight through to the screens
+  // that show one (about ten small messages a second while a song plays).
+  const musicFeed = deps.musicFeed || (env.MUSIC_FEED_URL ? createMusicFeed({ url: env.MUSIC_FEED_URL, log }) : null);
+  if (musicFeed) musicFeed.on("message", (m) => {
+    for (const dev of Object.values(store.data.devices)) {
+      if (dev.screenId && online(dev.id) && viewNeeds(screenView(dev.screenId)).viz) toDevice(dev.id, "viz", m);
+    }
+  });
+
   // One request from a screen's interactive widget. Only actions the widget
   // allows, on the calendars/lists/entities configured in it, on this screen.
   async function act(dev, b) {
@@ -544,6 +554,7 @@ function createApp(env = process.env, deps = {}) {
       view: linked.main ? linked.views[linked.main] : null, viewId: linked.main, views: linked.views,
       states: view ? statesFor(viewNeeds(view).entities) : {},
       data: view ? household.snapshot(viewNeeds(view).data) : {},
+      viz: view && musicFeed && viewNeeds(view).viz ? musicFeed.snapshot() : null,
       unsupported: view ? unsupportedFor(view, dev.chrome) : [],
       timers: screen ? timersFor(screen.id).timers : [],
       codeVersion: CODE_VERSION,
@@ -951,7 +962,7 @@ function createApp(env = process.env, deps = {}) {
     try {
       if (req.method === "GET" && p === "/health") return send(res, 200, { ok: true });
       if (req.method === "GET" && (p === "/" || p === "/index.html")) return serveFile(res, path.join(PUBLIC, "display.html"), DISPLAY_CSP);
-      if (req.method === "GET" && ["/display.js", "/display.css", "/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-sports.js", "/render-news.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render-web.js", "/render-video.js", "/render-ticker.js", "/render.css"].includes(p)) {
+      if (req.method === "GET" && ["/display.js", "/display.css", "/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-sports.js", "/render-news.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render-visualizer.js", "/render-web.js", "/render-video.js", "/render-ticker.js", "/render.css"].includes(p)) {
         return serveFile(res, path.join(PUBLIC, p.slice(1)));
       }
       if (req.method === "GET" && FONT_FILES.includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
@@ -1046,6 +1057,10 @@ function createApp(env = process.env, deps = {}) {
         if (!needs.data.includes("news") && !needs.data.includes("live")) return send(res, 403, { error: "Not on this screen" });
         return videoThumb(res, mm[1]);
       }
+      if (req.method === "GET" && (mm = /^\/api\/viz\/art\/([0-9a-f]{24})$/.exec(p))) {
+        if (!needs.viz || !musicFeed) return send(res, 403, { error: "Not on this screen" });
+        return pipeUpstream(res, await musicFeed.art(mm[1]).catch(() => null), 86400);
+      }
       if (req.method === "GET" && (mm = /^\/api\/jellyfin\/([0-9a-f]{32})\/(poster|backdrop)$/.exec(p))) {
         if (!needs.data.includes("jellyfin")) return send(res, 403, { error: "Not on this screen" });
         return jellyfinImage(res, mm[1], mm[2]);
@@ -1111,7 +1126,7 @@ function createApp(env = process.env, deps = {}) {
     try {
       if (req.method === "GET" && p === "/health") return send(res, 200, { ok: true });
       if (req.method === "GET" && (p === "/" || p === "/index.html")) return serveFile(res, path.join(PUBLIC, "studio", "index.html"), CSP);
-      if (req.method === "GET" && ["/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-sports.js", "/render-news.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render-web.js", "/render-video.js", "/render-ticker.js", "/render.css", "/scoreboard.js", "/minimatrix.js"].includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
+      if (req.method === "GET" && ["/render.js", "/render-household.js", "/render-whiteboard.js", "/render-lab.js", "/render-aquarium.js", "/render-sports.js", "/render-news.js", "/render-daybreak.js", "/render-station.js", "/render-media.js", "/render-seasons.js", "/render-maps.js", "/render-ambient.js", "/render-countdown.js", "/render-music.js", "/render-visualizer.js", "/render-web.js", "/render-video.js", "/render-ticker.js", "/render.css", "/scoreboard.js", "/minimatrix.js"].includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
       if (req.method === "GET" && FONT_FILES.includes(p)) return serveFile(res, path.join(PUBLIC, p.slice(1)));
       if (req.method === "GET" && p.startsWith("/studio/")) return serveFile(res, path.normalize(path.join(PUBLIC, p)));
 
@@ -1474,8 +1489,8 @@ function createApp(env = process.env, deps = {}) {
     displayHandler: display, adminHandler: admin,
     matrix,
     household,
-    start() { syncHass(); seasonTimer = setInterval(checkSeason, 60000); overlays.start(); matrix.start(); minimatrix.start(); household.start(); if (music) music.start(); return this; },
-    stop() { clearInterval(seasonTimer); if (hass) hass.stop(); overlays.stop(); matrix.stop(); minimatrix.stop(); household.stop(); if (music) music.stop(); for (const s of displayStreams.values()) for (const r of s) r.end(); for (const r of adminStreams) r.end(); }
+    start() { syncHass(); seasonTimer = setInterval(checkSeason, 60000); overlays.start(); matrix.start(); minimatrix.start(); household.start(); if (music) music.start(); if (musicFeed) musicFeed.start(); return this; },
+    stop() { clearInterval(seasonTimer); if (hass) hass.stop(); overlays.stop(); matrix.stop(); minimatrix.stop(); household.stop(); if (music) music.stop(); if (musicFeed) musicFeed.stop(); for (const s of displayStreams.values()) for (const r of s) r.end(); for (const r of adminStreams) r.end(); }
   };
 }
 

@@ -65,6 +65,7 @@
       cameraUrl: function (cam) { return 'api/camera/' + cam; },
       personUrl: function (entity) { return 'api/person/' + entity; },
       frigateUrl: function (id, kind) { return 'api/frigate/' + encodeURIComponent(id) + '/' + kind; },
+      vizArtUrl: function (id) { return 'api/viz/art/' + id; },
       jellyfinUrl: function (id, kind) { return 'api/jellyfin/' + id + '/' + kind; },
       // A view with a widget this page doesn't know: the page is older than the
       // server (a deploy since it loaded). Reload, at most once in 10 minutes.
@@ -115,6 +116,8 @@
     s.setStates(payload.states || {});
     s.data = {};
     s.setData(payload.data || {});
+    s.viz = { state: null, frames: [], hits: [] };
+    if (payload.viz) s.setViz(payload.viz);
     s.kids = !!(payload.screen && payload.screen.kids);
     s.pinLength = (payload.screen && payload.screen.pinLength) || 0;
     if (payload.views && payload.viewId) s.setViews(payload.views, payload.viewId);
@@ -139,6 +142,7 @@
     on(es, 'init', function (d) { downSince = 0; showStatus(''); if (d) apply(d); });
     on(es, 'states', function (d) { if (stage && d) stage.setStates(d); });
     on(es, 'data', function (d) { if (stage && d) stage.setData(d); });
+    on(es, 'viz', function (d) { if (stage && d) stage.setViz(d); });
     on(es, 'overlay', function (d) { if (stage && d) stage.showOverlay(d); });
     on(es, 'timers', function (d) {
       if (!stage || !d) return;

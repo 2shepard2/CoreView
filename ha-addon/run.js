@@ -26,7 +26,8 @@ function optionsToConfig(options = {}, supervisor = {}) {
     secretFiles[file] = text(value);
   }
   for (const [option, key] of Object.entries({ immich_url: "IMMICH_URL", frigate_url: "FRIGATE_URL",
-    jellyfin_url: "JELLYFIN_URL", prometheus_url: "PROMETHEUS_URL" })) {
+    jellyfin_url: "JELLYFIN_URL", prometheus_url: "PROMETHEUS_URL",
+    music_feed_url: "MUSIC_FEED_URL" })) {
     if (text(options[option])) env[key] = text(options[option]);
   }
   for (const [option, key, name] of [

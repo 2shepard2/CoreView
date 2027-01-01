@@ -1274,3 +1274,17 @@ canvas.wb-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100
 .hh-soft-silver { color: #121820; background-color: #d8dee7; background-image: -webkit-linear-gradient(top, #e8edf4, #c9d2de); background-image: linear-gradient(180deg, #e8edf4, #c9d2de);
   box-shadow: 0 0.25em 0.75em rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.7); }
 .hh-soft-glyph { width: 1.2em; height: 1.2em; margin-right: 0.45em; -webkit-flex: none; flex: none; }
+
+/* ---------- Music visualizer (render-visualizer.js) ---------- */
+.cv-visualizer { background-color: #050508; color: #ffffff; }
+.vz-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.vz-cap { position: absolute; left: 1em; right: 1em; bottom: 0.8em; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+.vz-thumb { -webkit-flex: none; flex: none; width: 3.4em; height: 3.4em; margin-right: 0.8em; border-radius: 0.3em; background-size: cover; background-position: center; box-shadow: 0 0.2em 1em rgba(0, 0, 0, 0.6); }
+.vz-words { -webkit-flex: 1; flex: 1; min-width: 0; text-shadow: 0 0.05em 0.4em rgba(0, 0, 0, 0.9); }
+.vz-title { font-size: 1.35em; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vz-artist { line-height: 1.35; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vz-track { height: 0.14em; margin-top: 0.45em; border-radius: 0.07em; background-color: rgba(255, 255, 255, 0.2); overflow: hidden; }
+.vz-fill { height: 100%; width: 0; background-color: rgba(255, 255, 255, 0.85); }
+.vz-label { position: absolute; left: 50%; top: 8%; padding: 0.35em 1em; border-radius: 2em; background-color: rgba(0, 0, 0, 0.6); -webkit-transform: translate(-50%, 0); transform: translate(-50%, 0); white-space: nowrap; opacity: 0; pointer-events: none; -webkit-transition: opacity 0.35s; transition: opacity 0.35s; }
+.vz-label.vz-on { opacity: 1; }
+.vz-note { position: absolute; left: 0; right: 0; top: 60%; text-align: center; color: rgba(255, 255, 255, 0.5); }

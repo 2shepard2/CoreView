@@ -381,6 +381,37 @@ const haRest = http.createServer((req, res) => {
   res.end(JSON.stringify(Object.entries(states).map(([entity_id, s]) => ({ entity_id, ...s }))));
 }).listen(0, "127.0.0.1");
 
+// Fake live song for the Music visualizer (VIZ_SCENE=play|mono|idle|down):
+// a made-up 120 bpm pattern, sent two seconds ahead like a real feed.
+function fakeMusicFeed(scene) {
+  const { EventEmitter } = require("node:events");
+  const bus = new EventEmitter();
+  let timer = null, upTo = 0, frames = [], hits = [];
+  const t0 = Date.now(), none = { primary: null, accent: null, light: null, dark: null };
+  const state = scene === "down" ? { ok: false, playing: false, track: null, colors: none } : scene === "idle" ? { ok: true, playing: false, track: null, colors: none }
+    : { ok: true, playing: true, track: { title: scene === "mono" ? "A Much Longer Song Title That Does Not Fit On One Line Of A Small Screen (Live)" : "Paper Lanterns", artist: "The Parkers", album: "Porch Songs", art: "a".repeat(24), at: t0, startedAt: t0 - 60000, duration: 200000, moving: true },
+      colors: scene === "mono" ? { primary: [15, 15, 15], accent: [240, 246, 240], light: [240, 246, 240], dark: [15, 15, 15] } : { primary: [214, 92, 40], accent: [60, 160, 210], light: [250, 230, 200], dark: [30, 20, 15] } };
+  function fill() {
+    const f = [], h = [], end = Date.now() + 2000;
+    for (upTo = upTo || Date.now(); upTo < end; upTo += 33) {
+      const beat = ((upTo - t0) % 500) / 500, thump = Math.exp(-beat * 5);
+      f.push([upTo, Math.round(120 + 90 * thump), Array.from({ length: 24 }, (_, i) => Math.round(Math.max(0, 60 + (i < 5 ? 150 * thump : 90 * Math.abs(Math.sin(upTo / 300 + i * 1.3))) - i * 1.5)))]);
+      if (beat * 500 < 33) h.push([upTo, 220, 1]);
+    }
+    const now = Date.now();
+    frames = frames.concat(f).filter((x) => x[0] > now - 300); hits = hits.concat(h).filter((x) => x[0] > now);
+    bus.emit("message", { frames: f, hits: h });
+  }
+  return {
+    on: (e, fn) => bus.on(e, fn), snapshot: () => ({ state, frames, hits }),
+    start() { if (state.playing) timer = setInterval(fill, 100); }, stop() { clearInterval(timer); },
+    // "play": an orange jacket on a grey scene. "mono": a silver ring on black.
+    art: async () => new Response(scene === "mono"
+      ? '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#060505"/><circle cx="150" cy="150" r="70" fill="none" stroke="#b6b0b0" stroke-width="30"/></svg>'
+      : '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#7b828a"/><rect y="220" width="300" height="80" fill="#3c4044"/><rect x="110" y="90" width="90" height="150" fill="#d8501c"/></svg>', { headers: { "Content-Type": "image/svg+xml" } })
+  };
+}
+
 // Fake music library for the Music player (MUSIC_SCENE=ok|down|norequests):
 // songs by made-up bands, square colour covers, a 4-second tone as the audio,
 // and requests that go searching -> downloading -> ready in about 6 seconds.
@@ -444,7 +475,7 @@ haRest.on("listening", async () => {
     ...(photoSource ? {} : { IMMICH_URL: env.IMMICH_URL, IMMICH_KEY_FILE: env.IMMICH_KEY_FILE }),
     HA_URL: `http://127.0.0.1:${haRest.address().port}`, HA_TOKEN_FILE: path.join(dir, "ha_token"),
     AGENT_TOKEN_FILE: env.AGENT_TOKEN_FILE || path.join(dir, "agent_token"), SETUP_CODE_FILE: env.SETUP_CODE_FILE || path.join(dir, "setup_code")
-  }, { ...(env.STATION_SCENE !== "missing" && (env.STATION_SCENE || env.FIREWALL_STATE) ? { lab: { configured: () => true, refresh: async () => env.STATION_SCENE ? stationFixture(env.STATION_SCENE) : terrariumFixture(env.FIREWALL_STATE, env.TERRARIUM_SCENE || "calm") } } : {}), ...(photoSource ? { immich: photoSource } : {}), ...(env.MUSIC_SCENE ? { music: fakeMusic(env.MUSIC_SCENE) } : {}), hass, mqtt, ...(env.SCORES_SCENE ? { scores: createScores({ fetchImpl: fakeScoreboard(env.SCORES_SCENE) }) } : {}), ...(env.VIDEO_SCENE ? (() => { const f = fakeYouTube(env.VIDEO_SCENE); return { news: createNews({ fetchImpl: f }), live: createLive({ fetchImpl: f }), thumbFetch: f }; })() : {}), ...(env.FRIGATE_URL ? {} : { overlays: { start() { return this; }, stop() {}, listCameras: async () => (demo ? demo.cameras : ["front_entry", "driveway"]).map((name) => ({ name, zones: name === "driveway" ? ["property"] : [] })), latestFrame: frame } }) }).start();
+  }, { ...(env.STATION_SCENE !== "missing" && (env.STATION_SCENE || env.FIREWALL_STATE) ? { lab: { configured: () => true, refresh: async () => env.STATION_SCENE ? stationFixture(env.STATION_SCENE) : terrariumFixture(env.FIREWALL_STATE, env.TERRARIUM_SCENE || "calm") } } : {}), ...(photoSource ? { immich: photoSource } : {}), ...(env.MUSIC_SCENE ? { music: fakeMusic(env.MUSIC_SCENE) } : {}), ...(env.VIZ_SCENE ? { musicFeed: fakeMusicFeed(env.VIZ_SCENE) } : {}), hass, mqtt, ...(env.SCORES_SCENE ? { scores: createScores({ fetchImpl: fakeScoreboard(env.SCORES_SCENE) }) } : {}), ...(env.VIDEO_SCENE ? (() => { const f = fakeYouTube(env.VIDEO_SCENE); return { news: createNews({ fetchImpl: f }), live: createLive({ fetchImpl: f }), thumbFetch: f }; })() : {}), ...(env.FRIGATE_URL ? {} : { overlays: { start() { return this; }, stop() {}, listCameras: async () => (demo ? demo.cameras : ["front_entry", "driveway"]).map((name) => ({ name, zones: name === "driveway" ? ["property"] : [] })), latestFrame: frame } }) }).start();
   const dp = Number(process.env.DISPLAY_PORT || 3296), ap = Number(process.env.ADMIN_PORT || 3297);
   const host = process.env.DEMO_HOST || "127.0.0.1";
   http.createServer(app.displayHandler).listen(dp, host);

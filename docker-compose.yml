@@ -47,6 +47,8 @@ services:
       NAVIDROME_USERNAME: ${NAVIDROME_USERNAME:-}
       NAVIDROME_PASSWORD_FILE: /run/secrets/navidrome_password
       SOULBEET_URL: ${SOULBEET_URL:-}
+      # Music visualizer: a music feed service (see docs/music-feed.md).
+      MUSIC_FEED_URL: ${MUSIC_FEED_URL:-}
       MUSIC_SEARCH: ${MUSIC_SEARCH:-itunes}
       MUSIC_SEARCH_COUNTRY: ${MUSIC_SEARCH_COUNTRY:-US}
       # TomTom for live traffic and Drive times (key in secrets/tomtom_api_key; optional).
@@ -82,3 +84,32 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  # Optional: live sound from Music Assistant for the Music visualizer
+  # (docs/music-feed.md). Start it with: docker compose --profile music up -d --build
+  music-feed:
+    profiles: [music]
+    build: ./music-feed
+    init: true
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${MUSIC_FEED_PORT:-8928}:8928"   # Music Assistant connects here
+    volumes:
+      - music-feed:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen('http://127.0.0.1:8929/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  music-feed:

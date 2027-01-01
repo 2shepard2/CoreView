@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.18.0 (2026-12-31)
+
+- **Music visualizer.** A new widget draws the song playing on the house
+  speakers, in time with the sound: the album cover bursting with it, glowing
+  bars, or a flight through the stars, in the cover's own colours. Tap the
+  screen for the next look.
+- **A helper for Music Assistant is included** and optional: it brings the live
+  sound data to the widget. Setup in `docs/music-feed.md`. Nothing changes for
+  you if you don't start it.
+
 ## 2.17.3 (2026-12-21)
 
 - **Fix: the Drifting stars screensaver showed a black screen.** When a view

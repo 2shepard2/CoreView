@@ -45,6 +45,7 @@ makes HA configurable in Studio, including its own long-lived access token.
 | `jellyfin_api_key` | blank | Jellyfin API key. |
 | `tomtom_api_key` | blank | TomTom Traffic, Routing and Search API key for maps and drive times. |
 | `prometheus_url` | blank | Prometheus server for the optional Terrarium widget. |
+| `music_feed_url` | blank | Music feed for the Music visualizer, e.g. `http://192.168.1.50:8929` (docs/music-feed.md). |
 | `mqtt_url` | blank | Manual plain MQTT URL, e.g. `mqtt://core-mosquitto:1883`; blank enables service discovery. |
 | `mqtt_username` | blank | Manual broker user; used only with a manual `mqtt_url`. |
 | `mqtt_password` | blank | Manual broker password; used only with a manual `mqtt_url`. |

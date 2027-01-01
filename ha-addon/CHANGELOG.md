@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.18.0
+
+- New Music visualizer widget, with the `music_feed_url` option for its sound
+  data. See the main CHANGELOG.
+
 ## 2.17.3
 
 - Fixes the Drifting stars screensaver showing a black screen, and "+ Add

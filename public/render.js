@@ -440,6 +440,9 @@ var CVRender = (function () {
       personUrl: opts.personUrl || function () { return ''; },
       frigateUrl: opts.frigateUrl || function () { return ''; },
       jellyfinUrl: opts.jellyfinUrl || function () { return ''; },
+      vizArtUrl: opts.vizArtUrl || function () { return ''; },
+      // Music visualizer: what the server last said, and sound still to be drawn.
+      viz: { state: null, frames: [], hits: [] },
       boardUrl: opts.boardUrl || function () { return ''; },
       // Map tiles through Studio: (layer, z, x, y, frame, period) -> URL
       tileUrl: opts.tileUrl || function () { return ''; },
@@ -592,6 +595,20 @@ var CVRender = (function () {
     stage.setData = function (changes) {
       for (var k in changes) stage.data[k] = changes[k];
       for (var id in stage.widgets) if (stage.widgets[id].impl.data) stage.widgets[id].impl.data();
+    };
+
+    // Live music data (render-visualizer.js draws from it on its own clock).
+    function upcoming(list, more) {
+      var t = stage.now() - 3000, out = [], i;
+      for (i = 0; i < list.length; i++) if (list[i][0] > t) out.push(list[i]);
+      for (i = 0; i < more.length; i++) out.push(more[i]);
+      return out.length > 2400 ? out.slice(out.length - 2400) : out;
+    }
+    stage.setViz = function (d) {
+      if (d.clear) { stage.viz.frames = []; stage.viz.hits = []; }
+      if (d.state) stage.viz.state = d.state;
+      if (d.frames) stage.viz.frames = upcoming(stage.viz.frames, d.frames);
+      if (d.hits) stage.viz.hits = upcoming(stage.viz.hits, d.hits);
     };
 
     // Interactive widgets: a pop-up sheet, a toast, and actions sent to the server.

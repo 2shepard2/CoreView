@@ -1,6 +1,6 @@
 name: CoreView
 slug: coreview
-version: "2.17.3"
+version: "2.18.0"
 description: Design Home Assistant wall displays and LED matrix signs
 url: https://github.com/2shepard2/CoreView
 arch:
@@ -38,6 +38,7 @@ schema:
   jellyfin_api_key: password?
   tomtom_api_key: password?
   prometheus_url: url?
+  music_feed_url: url?
   mqtt_url: str?
   mqtt_username: str?
   mqtt_password: password?

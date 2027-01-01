@@ -93,6 +93,7 @@ Station, Daybreak and more.
 | Drive times | minutes from home with live traffic to work, school, the store (Home Assistant travel-time sensors, or a TomTom key) |
 | Gas prices | regular and premium at nearby stations from HA sensors (GasBuddy), cheapest highlighted |
 | Ambient | a slow full-screen animation for idle screens: northern lights, lava lamp, drifting stars |
+| Music visualizer | the song playing on the house speakers, drawn as it plays (optional, from Music Assistant: `docs/music-feed.md`) |
 | Now showing | a movie-theatre poster for what was just added to Jellyfin, switching to what's playing (optional, needs a Jellyfin API key) |
 | Music player | your own music library (Navidrome) played on the screen, with search, playlists and "Ask for a song" requests that download by themselves (Soulbeet, optional) |
 | Daybreak | a quiet landscape that keeps the time of day: the sun and moon rise and set at the real times at home, with the weather and today's high and low |
@@ -219,6 +220,7 @@ URL blank to turn that feature off or to set it in the browser.
 | `MQTT_USERNAME` | | the broker user (password in `secrets/mqtt_password`) |
 | `MQTT_TOPIC_ROOT`, `MQTT_CLIENT_ID` | `home/signage`, `coreview-studio` | topic prefix and client ID (change only if they clash) |
 | `PROMETHEUS_URL`, `LAB_STORAGE_METRIC`, `LAB_HOST_PATTERN` | | the Terrarium widget (see below) |
+| `MUSIC_FEED_URL` | | the Music visualizer widget ([docs/music-feed.md](docs/music-feed.md)) |
 | `JELLYFIN_URL` | `secrets/jellyfin_api_key` | the Now showing widget (Jellyfin, e.g. `http://jellyfin:8096`) |
 | `NAVIDROME_URL`, `NAVIDROME_USERNAME` | `secrets/navidrome_password` | the Music player widget: your library (Navidrome or another Subsonic server), played on the screen as this user |
 | `SOULBEET_URL` | | optional song requests on the Music player (Soulbeet signs in as the Navidrome user; every request is listed under Settings) |
